@@ -1,0 +1,308 @@
+'use client';
+
+import React, { useState } from 'react';
+import LongAnswerForm from '../LongAnswerCard/LongAnswerCard';
+
+const Sidebar: React.FC = () => {
+  const [showLongAnswer, setShowLongAnswer] = useState(false);
+
+  return (
+    <div className="flex">
+      {/* Sidebar Panel */}
+      <div className="w-84 bg-sidebar p-4 border-r min-h-screen overflow-y-auto">
+      <div className="flex items-center justify-between mb-4">
+  <h2 className="text-size-header text-primary font-bold">QUESTION TYPES</h2>
+  <button
+    onClick={() => setShowLongAnswer(true)}
+    className="text-white bgblue  px-3 py-1 rounded-md"
+  >
+    +
+  </button>
+</div>
+
+
+        <div className="space-y-2">
+          <SidebarButton label="Multiple Choice (One Answer)" icon="multiple-choice-one" />
+          <SidebarButton label="Multiple Choice (Many Answers)" icon="multiple-choice-many" />
+          <SidebarButton label="Dropdown (One Answer)" icon="dropdown-one" />
+          <SidebarButton label="Dropdown (Many Answers)" icon="dropdown-many" />
+          <SidebarButton label="Image Selection" icon="image-selection" />
+          <SidebarButton label="Rating Scale" icon="rating-scale" />
+          <SidebarButton label="Star Rating" icon="star-rating" />
+          <SidebarButton label="NPS" icon="nps" />
+          <SidebarButton label="Slider Scale" icon="slider-scale" />
+          <SidebarButton label="Continuous Sum" icon="continuous-sum" />
+          <SidebarButton label="Ranking" icon="ranking" />
+          <SidebarButton label="Boolean (Yes/No)" icon="boolean" />
+          <SidebarButton label="Matrix Choice (One Answer)" icon="matrix-choice-one" />
+          <SidebarButton label="Matrix Choice (Many Answers)" icon="matrix-choice-many" />
+          <SidebarButton label="Matrix Rating Scale" icon="matrix-rating-scale" />
+          <SidebarButton label="Matrix Star Rating" icon="matrix-star-rating" />
+          <SidebarButton label="Matrix Dropdown" icon="matrix-dropdown" />
+          <SidebarButton label="Matrix Grid" icon="matrix-grid" />
+          <SidebarButton label="Short Answer" icon="short-answer" />
+          <SidebarButton
+            label="Long Answer"
+            icon="long-answer"
+            onClick={() => setShowLongAnswer(true)}
+          />
+          <SidebarButton label="Number" icon="number" />
+          <SidebarButton label="Email" icon="email" />
+          <SidebarButton label="Date/Time" icon="date-time" />
+          <SidebarButton label="Multiple Textboxes" icon="multiple-textboxes" />
+          <SidebarButton label="Full Name" icon="full-name" />
+          <SidebarButton label="Contact Information" icon="contact-info" />
+          <SidebarButton label="Signature" icon="signature" />
+          <SidebarButton label="File Upload" icon="file-upload" />
+          <SidebarButton label="Heading/Description" icon="heading-description" />
+        </div>
+
+        {/* Question Bank */}
+        <div className="mt-6 border-t border-default pt-4">
+          <h3 className="text-size-small text-primary font-bold mb-2">QUESTION BANK</h3>
+          <SidebarButton label="Template Gallery" icon="template-gallery" />
+          <SidebarButton label="Existing Surveys" icon="existing-surveys" />
+          <SidebarButton label="Bulk Question Builder" icon="bulk-question-builder" />
+        </div>
+
+        {/* Trash */}
+        <div className="mt-4 border-t border-default pt-4">
+          <h3 className="text-size-small text-primary font-bold mb-2">TRASHED ITEMS</h3>
+          <SidebarButton label="Trash" icon="trash" />
+        </div>
+      </div>
+
+      {/* Right Side Form Panel */}
+      <div className="flex-1 p-6">
+        {showLongAnswer && <LongAnswerForm />}
+      </div>
+    </div>
+  );
+};
+
+const SidebarButton = ({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon?: string;
+  onClick?: () => void;
+}) => {
+  const renderIcon = () => {
+    switch (icon) {
+      case 'multiple-choice-one':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5h6m-6 6h6m-6 6h6M5 5h.01M5 11h.01M5 17h.01" />
+          </svg>
+        );
+      case 'multiple-choice-many':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9h8m-8 4h8m-8 4h8M4 9h.01M4 13h.01M4 17h.01" />
+          </svg>
+        );
+      case 'dropdown-one':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 %/24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 9l6 6 6-6" />
+          </svg>
+        );
+      case 'dropdown-many':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h8m-8 4h8m-4 4h4M6 10l-2 2 2 2m12-4l-2 2 2 2" />
+          </svg>
+        );
+      case 'image-selection':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4-4 4 4 4-4 4 4M4 8h16M4 4h16v16H4z" />
+          </svg>
+        );
+      case 'rating-scale':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12h18M3 6h18M3 18h18" />
+          </svg>
+        );
+      case 'star-rating':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.915a1 1 0 00.95-.69l1.519-4.674z" />
+          </svg>
+        );
+      case 'nps':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M5 12l4-4m-4 4l4 4" />
+          </svg>
+        );
+      case 'slider-scale':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c1.104 0 2-.896 2-2s-.896-2-2-2-2 .896-2 2 .896 2 2 2zm0 8c1.104 0 2-.896 2-2s-.896-2-2-2-2 .896-2 2 .896 2 2 2zm0 8c1.104 0 2-.896 2-2s-.896-2-2-2-2 .896-2 2 .896 2 2 2z" />
+          </svg>
+        );
+      case 'continuous-sum':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6h12v12" />
+          </svg>
+        );
+      case 'ranking':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h18v18H3zM9 3v18m6-18v18" />
+          </svg>
+        );
+      case 'boolean':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m-9 3h18v-6H3v6z" />
+          </svg>
+        );
+      case 'matrix-choice-one':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zm10 0h6v6h-6zm-10 10h6v6H4zm10 0h6v6h-6z" />
+          </svg>
+        );
+      case 'matrix-choice-many':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zm10 0h6v6h-6zm-10 10h6v6H4zm10 0h6v6h-6z" />
+          </svg>
+        );
+      case 'matrix-rating-scale':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zm10 0h6v6h-6zm-10 10h6v6H4zm10 0h6v6h-6z" />
+          </svg>
+        );
+      case 'matrix-star-rating':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zm10 0h6v6h-6zm-10 10h6v6H4zm10 0h6v6h-6z" />
+          </svg>
+        );
+      case 'matrix-dropdown':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zm10 0h6v6h-6zm-10 10h6v6H4zm10 0h6v6h-6z" />
+          </svg>
+        );
+      case 'matrix-grid':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h16v16H4zm0 4h16m-16 4h16m-16 4h16M8 4v16m4-16v16m4-16v16" />
+          </svg>
+        );
+      case 'short-answer':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+        );
+      case 'long-answer':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h16v12H4zM4 8h16M4 12h16" />
+          </svg>
+        );
+      case 'number':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 3v2m0 4v2m0 4v2m0 4v2M15 3v2m0 4v2m0 4v2m0 4v2" />
+          </svg>
+        );
+      case 'email':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 12H8m8 0l-4-4m4 4l-4 4M4 6h16v12H4z" />
+          </svg>
+        );
+      case 'date-time':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        );
+      case 'multiple-textboxes':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+        );
+      case 'full-name':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4a4 4 0 110 8 4 4 0 010-8zm-6 12a6 6 0 0112 0H6z" />
+          </svg>
+        );
+      case 'contact-info':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l9-6 9 6v12a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" />
+          </svg>
+        );
+      case 'signature':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4-4 4 4 4-4 4 4M4 8h16M4 4h16v16H4z" />
+          </svg>
+        );
+      case 'file-upload':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v4h16v-4M12 4v12m-4-4l4-4 4 4" />
+          </svg>
+        );
+      case 'heading-description':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 6h18M3 10h18M3 14h18M3 18h18" />
+          </svg>
+        );
+      case 'template-gallery':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+        );
+      case 'existing-surveys':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m-9 3h18v-6H3v6z" />
+          </svg>
+        );
+      case 'bulk-question-builder':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+        );
+      case 'trash':
+        return (
+          <svg className="h-5 w-5 icon-default" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-4h4m-4 0a1 1 0 00-1 1v1h6V3a1 1 0 00-1-1h-4z" />
+          </svg>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <button
+      className="w-full text-left px-3 py-2 rounded hover:bg-gray-200 flex items-center space-x-2 text-primary text-size-body"
+      onClick={onClick}
+    >
+      {renderIcon()}
+      <span>{label}</span>
+    </button>
+  );
+};
+
+export default Sidebar;

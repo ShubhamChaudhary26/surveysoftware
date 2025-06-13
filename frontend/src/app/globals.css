@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --foreground-rgb: 31, 42, 68; /* #1F2A44 for text */
+  --secondary-text-rgb: 107, 114, 128; /* #6B7280 for secondary text */
+  --background-card: 255, 255, 255; /* white */ /* #f7f9fb for card background */
+  --background-sidebar: 243, 244, 246; /* #f3f4f6 for sidebar background */
+  --primary-blue: 37, 99, 235; /* #2563EB for buttons */
+  --primary-blue-hover: 29, 78, 216; /* #1D4ED8 for button hover */
+  --icon-color: 107, 114, 128; /* #6B7280 for icons */
+  --border-color: 229, 231, 235; /* #E5E7EB for borders */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --foreground-rgb: 255, 255, 255;
+    --secondary-text-rgb: 156, 163, 175;
+    --background-card: 55, 65, 81;
+    --background-sidebar: 31, 41, 55;
+    --primary-blue: 59, 130, 246;
+    --primary-blue-hover: 37, 99, 235;
+    --edit-icon-hover: 59, 130, 246;
+    --delete-icon-hover: 239, 68, 68;
+    --icon-color: 156, 163, 175;
+    --border-color: 55, 65, 81;
+  }
+}
+
+@layer base {
+  body {
+    font-family: 'Inter', sans-serif;
+    color: rgb(var(--foreground-rgb));
+    /* background: linear-gradient(
+        to bottom,
+        transparent,
+        rgb(var(--background-end-rgb, 255, 255, 255))
+      )
+      rgb(var(--background-start-rgb, 214, 219, 220)); */
+  }
+
+  h2 {
+    font-size: 18px; /* Matches text-lg */
+    font-weight: 500;
+  }
+}
+.bgblue{
+  background-color:#0e4d89;
+}
+
+@layer utilities {
+  /* Text Styles */
+  .text-primary {
+    color: rgb(var(--foreground-rgb));
+  }
+
+  .text-secondary {
+    color: rgb(var(--secondary-text-rgb));
+  }
+
+  .text-size-header {
+    font-size: 18px; /* Matches text-lg */
+  }
+
+  .text-size-body {
+    font-size: 16px; /* Matches text-base */
+  }
+
+  .text-size-small {
+    font-size: 14px; /* Matches text-sm */
+  }
+
+  /* Background Colors */
+  .bg-card {
+    background-color: rgb(var(--background-card));
+  }
+
+  .bg-sidebar {
+    background-color: rgb(var(--background-sidebar));
+  }
+
+  /* Border */
+  .border-default {
+    border-color: rgb(var(--border-color));
+  }
+
+  /* Button Colors */
+  .bg-button {
+    background-color: rgb(var(--primary-blue));
+  }
+
+  .bg-button-hover:hover {
+    background-color: rgb(var(--primary-blue-hover));
+  }
+
+  /* Icon Colors */
+  .icon-default {
+    color: rgb(var(--icon-color));
+  }
+
+  .icon-edit-hover:hover {
+    color: rgb(var(--edit-icon-hover));
+  }
+
+  .icon-delete-hover:hover {
+    color: rgb(var(--delete-icon-hover));
+  }
+}
