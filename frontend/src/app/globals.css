@@ -2,17 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 🌐 Global CSS Variables */
 :root {
-  --foreground-rgb: 31, 42, 68; /* #1F2A44 for text */
-  --secondary-text-rgb: 107, 114, 128; /* #6B7280 for secondary text */
-  --background-card: 255, 255, 255; /* white */ /* #f7f9fb for card background */
-  --background-sidebar: 243, 244, 246; /* #f3f4f6 for sidebar background */
-  --primary-blue: 37, 99, 235; /* #2563EB for buttons */
-  --primary-blue-hover: 29, 78, 216; /* #1D4ED8 for button hover */
-  --icon-color: 107, 114, 128; /* #6B7280 for icons */
-  --border-color: 229, 231, 235; /* #E5E7EB for borders */
+  --primary-color: #FFD500;              /* 🌟 Bright Yellow (Main Accent Color) */
+  --secondary-color: #000000;            /* 🖤 Pure Black (Text/Buttons) */
+  --text-color: #000000; 
+  --text-yellow: #FFD500;                 /* 🖤 Pure Black (Default Text) */
+  --background-color: #ffffff;           /* 🤍 Pure White (Page Background) */
+  --input-bg: #f9f9f9;                   /* 🩶 Light Grey (Input Background) */
+  --button-hover: #e6c800;               /* 💛 Slightly Darker Yellow (Button Hover) */
+
+  --foreground-rgb: 31, 42, 68;          /* 🟦 Dark Navy Blue (Primary Text) */
+  --secondary-text-rgb: 107, 114, 128;   /* 🩶 Cool Gray (Secondary Text) */
+  --background-card: 255, 255, 255;      /* 🤍 Pure White (Cards Background) */
+  --background-sidebar: 243, 244, 246;   /* 🩶 Very Light Gray (Sidebar Background) */
+  --primary-blue: 37, 99, 235;           /* 🔵 Bright Blue (Buttons, Primary Actions) */
+  --primary-blue-hover: 29, 78, 216;     /* 🔵 Darker Blue (Hover Effect for Buttons) */
+  --icon-color: 255, 213, 0; /* 💛 Yellow (Same as #FFD500) */        
+  --border-color: 229, 231, 235;         /* 🩶 Light Gray (Borders, Dividers) */
 }
 
+
+/* 🌑 Dark Mode Variables */
 @media (prefers-color-scheme: dark) {
   :root {
     --foreground-rgb: 255, 255, 255;
@@ -28,29 +39,77 @@
   }
 }
 
+/* 🌀 Animations */
+@keyframes scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-scroll {
+  animation: scroll 20s linear infinite;
+}
+
+/* 🧱 Base Styling */
 @layer base {
   body {
-    font-family: 'Inter', sans-serif;
-    color: rgb(var(--foreground-rgb));
-    /* background: linear-gradient(
-        to bottom,
-        transparent,
-        rgb(var(--background-end-rgb, 255, 255, 255))
-      )
-      rgb(var(--background-start-rgb, 214, 219, 220)); */
+    margin: 0;
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: var(--text-color);
+    background-color: var(--background-color);
   }
 
   h2 {
-    font-size: 18px; /* Matches text-lg */
+    font-size: 18px;
     font-weight: 500;
   }
 }
-.bgblue{
-  background-color:#0e4d89;
+
+/* 🎨 Utility Classes */
+@layer utilities {
+  /* Text & Header Classes */
+  .h1 {
+    @apply text-3xl md:text-7xl font-bold mb-6 leading-tight;
+    color: var(--text-color);
+  }
+
+  .h2 {
+    @apply text-2xl md:text-4xl font-bold mb-6 transition-all duration-300;
+    color: var(--text-color);
+  }
+
+  .h3 {
+    @apply text-xl font-semibold mb-2;
+    color: var(--text-color);
+  }
+
+  .h4 {
+    @apply text-base mb-2;
+    color: var(--text-color);
+  }
+ .input-yellow {
+    
+    outline: none;
+    transition: box-shadow 0.2s ease;
 }
 
-@layer utilities {
-  /* Text Styles */
+.input-yellow:focus {
+    box-shadow: 0 0 0 3px var(--primary-color);
+}
+
+  .p1 {
+    @apply text-xl mb-4;
+    color: var(--text-color);
+  }
+
+  .p2 {
+    @apply text-base font-normal mb-2;
+    color: var(--text-color);
+  }
+
   .text-primary {
     color: rgb(var(--foreground-rgb));
   }
@@ -60,32 +119,29 @@
   }
 
   .text-size-header {
-    font-size: 18px; /* Matches text-lg */
+    font-size: 18px;
   }
 
   .text-size-body {
-    font-size: 16px; /* Matches text-base */
+    font-size: 16px;
   }
 
   .text-size-small {
-    font-size: 14px; /* Matches text-sm */
+    font-size: 14px;
   }
 
-  /* Background Colors */
-  .bg-card {
-    background-color: rgb(var(--background-card));
+  /* Buttons */
+  .b1 {
+  @apply text-secondary py-3 font-bold rounded-md transition-colors;
+  background-color: var(--primary-color); /* ✅ this is correct */
+  color: var(--secondary-color);
+}
+
+  .b1:hover {
+    background-color: var(--button-hover);
+
   }
 
-  .bg-sidebar {
-    background-color: rgb(var(--background-sidebar));
-  }
-
-  /* Border */
-  .border-default {
-    border-color: rgb(var(--border-color));
-  }
-
-  /* Button Colors */
   .bg-button {
     background-color: rgb(var(--primary-blue));
   }
@@ -94,9 +150,31 @@
     background-color: rgb(var(--primary-blue-hover));
   }
 
-  /* Icon Colors */
+  /* Backgrounds */
+  .bg-light {
+    background-color: #f0f0f0;
+  }
+
+  .bg-card {
+    background-color: rgb(var(--background-card));
+  }
+
+  .bg-sidebar {
+    background-color: rgb(var(--background-sidebar));
+  }
+
+  .bgblue {
+    background-color: #0e4d89;
+  }
+
+  /* Border */
+  .border-default {
+    border-color: rgb(var(--border-color));
+  }
+
+  /* Icons */
   .icon-default {
-    color: rgb(var(--icon-color));
+ color: rgb(var(--icon-color));
   }
 
   .icon-edit-hover:hover {
@@ -105,5 +183,14 @@
 
   .icon-delete-hover:hover {
     color: rgb(var(--delete-icon-hover));
+  }
+
+  /* Theme Classes */
+  .black {
+    --text-color: black;
+  }
+
+  .Dark {
+    --text-color: white;
   }
 }

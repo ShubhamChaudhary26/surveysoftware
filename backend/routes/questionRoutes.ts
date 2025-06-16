@@ -4,7 +4,7 @@ import {
   getQuestions,
   deleteQuestion,
   updateQuestion,
-} from '../controllers/questionController';
+} from '../controllers/QuestionController';
 
 const router = express.Router();
 
