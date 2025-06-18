@@ -1,34 +1,49 @@
-import mongoose from 'mongoose';
+// src/server.ts
+import express, { Express } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-import bodyParser from 'body-parser';
+import mongoose from 'mongoose';
+import surveyRoutes from './routes/surveyRoutes';
 import questionRoutes from './routes/questionRoutes';
-import MultiChoiceRoutes from "./routes/multiChoiceRoutes"
-import express from "express";
-import StarRatingRoutes from "./routes/StarRatingRoutes"; // This must be a ROUTER
+import optionRoutes from './routes/optionRoute';
+import answerRoutes from './routes/answerRoute';
+import dotenv from 'dotenv';
+
+// Load .env file
 dotenv.config();
 
-const app = express();
-const PORT = process.env.PORT || 5000; // Use environment variable for PORT
+const app: Express = express();
+const PORT = process.env.PORT || 5000;
 
+// Middleware
 app.use(cors());
-app.use(bodyParser.json());
+app.use(express.json());
 
-// Routes
-app.use('/api/questions', questionRoutes);
-app.use('/api/survey', MultiChoiceRoutes); // Add survey routes
-app.use("/api/rating", StarRatingRoutes);
-
-const dbUrl = process.env.DB_URL;
-if (!dbUrl) {
-  throw new Error('DB_URL not found in .env');
+// MongoDB Connection
+const DB_URL = process.env.DB_URL;
+if (!DB_URL) {
+  console.error('DB_URL not defined in .env file');
+  process.exit(1);
 }
 
 mongoose
-  .connect(dbUrl)
-  .then(() => console.log('MongoDB connected'))
-  .catch((err: unknown) => console.error('DB Error:', err));
+  .connect(DB_URL, {
+    autoIndex: true,
+    serverSelectionTimeoutMS: 30000, // Increase timeout to 30s
+  })
+  .then(() => {
+    console.log('Connected to MongoDB Atlas');
+  })
+  .catch((error) => {
+    console.error('MongoDB connection error:', error.message, error.stack);
+  });
 
+// Routes
+app.use('/api/surveys', surveyRoutes);
+app.use('/api/questions', questionRoutes); // Separated routes
+app.use('/api/options', optionRoutes);
+app.use('/api/answers', answerRoutes);
+
+// Start Server
 app.listen(PORT, () => {
-  console.log(`🚀 Server is running at http://localhost:${PORT}`);
+  console.log(`Server running on http://localhost:${PORT}`);
 });

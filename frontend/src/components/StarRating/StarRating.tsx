@@ -7,20 +7,17 @@ const StarRating: React.FC = () => {
   const [rating, setRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [comment, setComment] = useState<string>("");
-  const [name, setName] = useState<string>(""); // New: Name input
-  const [email, setEmail] = useState<string>(""); // New: Email input
-  const [category, setCategory] = useState<string>(""); // New: Category dropdown
+  const [name, setName] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const [category, setCategory] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string>("");
 
-  // Get surveyId from URL parameters (App Router)
   const params = useParams();
-  const surveyId = (params?.id as string) || "default-survey";
+  const surveyId = params?.id ? String(params.id) : "default-survey";
 
-  // Emoji icons for ratings (1 = sad, 5 = happy)
   const ratingIcons = ["😞", "🙁", "😐", "🙂", "😊"];
 
-  // Survey categories for dropdown
   const surveyCategories = [
     { value: "", label: "Select a category" },
     { value: "product", label: "Product Feedback" },
@@ -49,63 +46,70 @@ const StarRating: React.FC = () => {
     setCategory(e.target.value);
   };
 
- const handleSubmit = async () => {
-  if (!rating) {
-    setMessage("Please select a rating before submitting.");
-    return;
-  }
-
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    setMessage("Please enter a valid email address.");
-    return;
-  }
-
-  setIsSubmitting(true);
-  setMessage("");
-
-  try {
-    const response = await fetch("/api/rating/submit-rating", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        surveyId,
-        rating,
-        comment: comment.trim() || null,
-        name: name.trim() || null,
-        email: email.trim() || null,
-        category: category || null,
-        userId: "user-id-placeholder", // Replace with real user ID if available
-      }),
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      setMessage("Rating and feedback submitted successfully!");
-      setRating(null);
-      setComment("");
-      setName("");
-      setEmail("");
-      setCategory("");
-    } else {
-      setMessage(data?.message || "Failed to submit. Please try again.");
+  const handleSubmit = async () => {
+    if (!rating) {
+      setMessage("Please select a rating before submitting.");
+      return;
     }
-  } catch (error) {
-    console.error("Error submitting rating:", error);
-    setMessage("Failed to submit. Please try again.");
-  } finally {
-    setIsSubmitting(false);
-  }
-};
 
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setMessage("Please enter a valid email address.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setMessage("");
+
+    try {
+      const response = await fetch("http://localhost:5000/api/rating/submit-rating", { // Explicit URL
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          surveyId,
+          rating,
+          comment: comment.trim() || null,
+          name: name.trim() || null,
+          email: email.trim() || null,
+          category: category || null,
+          userId: "user-id-placeholder",
+        }),
+      });
+
+      const data = await response.json();
+      console.log("API Response:", {
+        status: response.status,
+        statusText: response.statusText,
+        data,
+      });
+
+      if (response.ok) {
+        setMessage("Rating and feedback submitted successfully!");
+        setRating(null);
+        setComment("");
+        setName("");
+        setEmail("");
+        setCategory("");
+      } else {
+        setMessage(data?.message || `Failed to submit. Status: ${response.status}`);
+      }
+    } catch (error) {
+      console.error("Fetch Error:", error);
+      if (error instanceof TypeError) {
+        setMessage("Network error. Please check server connection.");
+      } else {
+        setMessage("Failed to submit. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="p-6 bg-white rounded-lg shadow-md max-w-md mx-auto">
       <h3 className="text-lg font-bold text-primary mb-4">Rate Our Survey</h3>
 
-      {/* Rating Section */}
       <div className="flex justify-center space-x-2 mb-4">
         {ratingIcons.map((icon, index) => {
           const value = index + 1;
@@ -132,12 +136,8 @@ const StarRating: React.FC = () => {
           : "Hover and click to select a rating"}
       </p>
 
-      {/* Name Input */}
       <div className="mb-4">
-        <label
-          htmlFor="name"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
+        <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
           Name (Optional)
         </label>
         <input
@@ -151,12 +151,8 @@ const StarRating: React.FC = () => {
         />
       </div>
 
-      {/* Email Input */}
       <div className="mb-4">
-        <label
-          htmlFor="email"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
+        <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
           Email (Optional)
         </label>
         <input
@@ -170,12 +166,8 @@ const StarRating: React.FC = () => {
         />
       </div>
 
-      {/* Category Dropdown */}
       <div className="mb-4">
-        <label
-          htmlFor="category"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
+        <label htmlFor="category" className="block text-sm font-medium text-gray-700 mb-1">
           Survey Category (Optional)
         </label>
         <select
@@ -192,12 +184,8 @@ const StarRating: React.FC = () => {
         </select>
       </div>
 
-      {/* Comment Textarea */}
       <div className="mb-4">
-        <label
-          htmlFor="comment"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
+        <label htmlFor="comment" className="block text-sm font-medium text-gray-700 mb-1">
           Add a Comment (Optional)
         </label>
         <textarea
@@ -211,7 +199,6 @@ const StarRating: React.FC = () => {
         />
       </div>
 
-      {/* Submit Button */}
       <button
         onClick={handleSubmit}
         disabled={isSubmitting || !rating}
@@ -224,7 +211,6 @@ const StarRating: React.FC = () => {
         {isSubmitting ? "Submitting..." : "Submit Rating"}
       </button>
 
-      {/* Message Display */}
       {message && (
         <p
           className={`mt-4 text-center ${

@@ -1,18 +1,20 @@
-import mongoose, { Document, Schema } from 'mongoose';
-import { QuestionSchema, IQuestion } from './Question';
+// src/models/Survey.ts
+import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export interface ISurvey extends Document {
-  title: string;
-  description: string;
-  createdBy: mongoose.Types.ObjectId;
-  questions: IQuestion[];
+interface ISurvey extends Document {
+  name: string;
+  description?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  questions: Types.ObjectId[];
 }
 
-const SurveySchema: Schema<ISurvey> = new Schema({
-  title: { type: String, required: true },
+const surveySchema = new Schema<ISurvey>({
+  name: { type: String, required: true },
   description: { type: String },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  questions: { type: [QuestionSchema], default: [] },
-});
+  questions: [{ type: Schema.Types.ObjectId, ref: 'Question' }],
+},{timestamps:true});
 
-export default mongoose.model<ISurvey>('Survey', SurveySchema);
+// surveySchema.index({ name: 1 });
+
+export default mongoose.model<ISurvey>('Survey', surveySchema);

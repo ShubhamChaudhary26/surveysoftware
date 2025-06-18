@@ -1,29 +1,29 @@
-import mongoose, { Schema } from 'mongoose';
-import { IOption, OptionSchema } from './Option';
+// src/models/Question.ts
+import mongoose, { Schema, Document, Types } from 'mongoose';
+import { timeStamp } from 'node:console';
+import { QuestionTypes, QuestionType } from '.././utils/constants';
 
-export interface IQuestion {
-  _id?: string;
-  questionId: string;
+
+export interface IQuestion extends Document {
+  _id: Types.ObjectId;
+  surveyId: Types.ObjectId;
+  // userId: Types.ObjectId;
   text: string;
-  type: 'single_choice' | 'multiple_choice' | 'open' | 'slider' | string;
-  variable: string;
-  scale?: {
-    min: number;
-    max: number;
-  };
-  isRequired: boolean;
-  options?: IOption[];
+  type: QuestionType;
+  required: boolean;
+  options: Types.ObjectId[];
 }
 
-export const QuestionSchema = new Schema<IQuestion>({
-  questionId: { type: String, required: true },
+const questionSchema = new Schema<IQuestion>({
+  surveyId: { type: Schema.Types.ObjectId, ref: 'Survey', required: true },
+  // userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   text: { type: String, required: true },
-  type: { type: String, required: true },
-  variable: { type: String },
-  scale: {
-    min: { type: Number },
-    max: { type: Number },
-  },
-  isRequired: { type: Boolean, default: false },
-  options: { type: [OptionSchema], default: [] },
-});
+  type: { type: String, enum: QuestionTypes, required: true },
+  required: { type: Boolean, default: false },
+  options: [{ type: Schema.Types.ObjectId, ref: 'Option' }],
+},
+{timestamps:true});
+
+// questionSchema.index({ surveyId: 1 });
+
+export default mongoose.model<IQuestion>('Question', questionSchema);

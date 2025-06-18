@@ -1,14 +1,46 @@
-import mongoose, { Schema } from 'mongoose';
+// src/models/Option.ts
+import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export interface IOption {
-  _id?: string;
+// 👇 Input option type (no other change)
+interface IInputOption {
   label: string;
-  value: string | number;
-  inputType: 'text' | 'number' | 'date' | string;
+  value: string;
 }
 
-export const OptionSchema = new Schema<IOption>({
-  label: { type: String, required: true },
-  value: { type: Schema.Types.Mixed, required: true },
-  inputType: { type: String, required: true },
-});
+export interface IOption extends Document {
+  _id: Types.ObjectId;
+  questionId: Types.ObjectId;
+  input: IInputOption[]; 
+  min: number;
+  max: number;
+  selected: boolean;
+  followUpResponse: string;
+  isCustom: boolean;
+}
+
+// 👇 Subschema for input array
+const inputOptionSchema = new Schema<IInputOption>(
+  {
+    label: { type: String, required: true },
+    value: { type: String, required: true }
+  },
+  { _id: false }
+);
+
+// 👇 Main option schema — no change except input field
+const optionSchema = new Schema<IOption>(
+  {
+    questionId: { type: Schema.Types.ObjectId, ref: 'Question', required: true },
+    input: { type: [inputOptionSchema], required: true },
+    min: { type: Number },
+    max: { type: Number },
+    selected: { type: Boolean, default: false },
+    followUpResponse: { type: String, default: '' },
+    isCustom: { type: Boolean, default: false }
+  },
+  { timestamps: true }
+);
+
+
+
+export default mongoose.model<IOption>('Option', optionSchema);

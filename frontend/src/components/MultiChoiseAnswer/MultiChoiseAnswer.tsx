@@ -1,6 +1,7 @@
+// components/MultiChoiseAnswer.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import axios from "axios";
 
@@ -10,20 +11,30 @@ const MultiChoiseAnswer: React.FC = () => {
   const [customOptions, setCustomOptions] = useState<string[]>([]);
   const [followUpResponses, setFollowUpResponses] = useState<{ [key: string]: string }>({});
   const [message, setMessage] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false); // Add loading state
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [options, setOptions] = useState<{ _id: string; input: string }[]>([]); // Fetch from backend
 
   const params = useParams();
-  const surveyId = (params?.id as string) || "default-survey";
+  const surveyId = params?.id as string;
+  const questionId = "6852a4cdae45bbf62020005b"; // Replace with dynamic questionId
+  const email = "user@example.com"; // Replace with auth context
 
-  const predefinedOptions = [
-    "Maruti Swift",
-    "Hyundai Creta",
-    "Tata Punch",
-    "Mahindra Scorpio",
-    "Honda City",
-  ];
+  // Fetch options from backend
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        const response = await axios.get(
+          `http://localhost:5000/api/options/${surveyId}/questions/${questionId}/options`
+        );
+        setOptions(response.data);
+      } catch (error) {
+        setMessage("Failed to load options.");
+      }
+    };
+    fetchOptions();
+  }, [surveyId, questionId]);
 
-  const allOptions = [...predefinedOptions, ...customOptions];
+  const allOptions = [...options.map((o) => o.input), ...customOptions];
 
   const handleOptionToggle = (option: string) => {
     setMessage("");
@@ -38,7 +49,7 @@ const MultiChoiseAnswer: React.FC = () => {
       setMessage("Enter a valid vehicle name.");
       return;
     }
-    if (predefinedOptions.includes(trimmed) || customOptions.includes(trimmed)) {
+    if (allOptions.includes(trimmed)) {
       setMessage("Vehicle already listed.");
       return;
     }
@@ -54,28 +65,34 @@ const MultiChoiseAnswer: React.FC = () => {
 
   const handleSubmit = async () => {
     setMessage("");
-    setIsLoading(true); // Start loading
+    setIsLoading(true);
 
-    const incomplete = selectedOptions.some((option) => !followUpResponses[option]);
     if (selectedOptions.length === 0) {
-      setMessage("Please select at least one vehicle.");
+      setMessage("Please select at least one option.");
       setIsLoading(false);
       return;
     }
+    const incomplete = selectedOptions.some((option) => !followUpResponses[option]);
     if (incomplete) {
-      setMessage("Please provide feedback for all selected vehicles.");
+      setMessage("Please provide feedback for all selected options.");
       setIsLoading(false);
       return;
     }
 
     try {
-      const response = await axios.post("http://localhost:5000/api/survey/submit", {
+      const response = await axios.post(`http://localhost:5000/api/answers`, {
         surveyId,
-        selectedOptions,
-        followUpResponses,
+        questionId,
+        selectedOptions: selectedOptions.map((option) => ({
+          optionId: options.find((o) => o.input === option)?._id || null,
+          input: option,
+          isCustom: customOptions.includes(option),
+          followUpResponse: followUpResponses[option],
+        })),
+        email,
       });
 
-      setMessage(response.data.message); // Display success message from backend
+      setMessage(response.data.message || "Feedback submitted successfully!");
       setSelectedOptions([]);
       setCustomOptions([]);
       setFollowUpResponses({});
@@ -83,7 +100,7 @@ const MultiChoiseAnswer: React.FC = () => {
     } catch (error: any) {
       setMessage(error.response?.data?.message || "Failed to submit feedback.");
     } finally {
-      setIsLoading(false); // Stop loading
+      setIsLoading(false);
     }
   };
 
@@ -101,7 +118,7 @@ const MultiChoiseAnswer: React.FC = () => {
               checked={selectedOptions.includes(option)}
               onChange={() => handleOptionToggle(option)}
               className="h-4 w-4 input-yellow"
-              disabled={isLoading} // Disable during loading
+              disabled={isLoading}
             />
             <label htmlFor={option} className="ml-2 text-sm text-gray-700">
               {option} {customOptions.includes(option) ? "(Custom)" : ""}
@@ -122,12 +139,12 @@ const MultiChoiseAnswer: React.FC = () => {
             onChange={(e) => setCustomOption(e.target.value)}
             placeholder="e.g., Kia Seltos"
             className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 input-yellow"
-            disabled={isLoading} // Disable during loading
+            disabled={isLoading}
           />
           <button
             onClick={handleAddCustomOption}
             className="ml-2 b1 px-5 py-2 text-white rounded-md hover:b1:hover"
-            disabled={isLoading} // Disable during loading
+            disabled={isLoading}
           >
             Add
           </button>
@@ -146,7 +163,7 @@ const MultiChoiseAnswer: React.FC = () => {
             className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 input-yellow"
             rows={4}
             maxLength={500}
-            disabled={isLoading} // Disable during loading
+            disabled={isLoading}
           />
         </div>
       ))}
@@ -154,7 +171,7 @@ const MultiChoiseAnswer: React.FC = () => {
       <button
         onClick={handleSubmit}
         className="w-full py-2 px-4 rounded-md text-white b1 hover:b1:hover"
-        disabled={isLoading} // Disable during loading
+        disabled={isLoading}
       >
         {isLoading ? "Submitting..." : "Submit"}
       </button>
@@ -162,7 +179,7 @@ const MultiChoiseAnswer: React.FC = () => {
       {message && (
         <p
           className={`mt-4 text-center ${
-            message.includes("submitted") ? "text-green-600" : "text-red-600"
+            message.includes("successfully") ? "text-green-600" : "text-red-600"
           }`}
         >
           {message}

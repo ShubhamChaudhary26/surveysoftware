@@ -1,16 +1,12 @@
-import express from 'express';
-import {
-  createQuestion,
-  getQuestions,
-  deleteQuestion,
-  updateQuestion,
-} from '../controllers/QuestionController';
+// src/routes/questionRoutes.ts
+import { Router } from 'express';
+import { getQuestions, createQuestion, updateQuestion, deleteQuestion } from '../controllers/questionController';
 
-const router = express.Router();
+const router = Router();
 
-router.post('/', createQuestion);
-router.get('/', getQuestions);
-router.delete('/:id', deleteQuestion);
-router.put('/:id', updateQuestion);
+router.get('/:surveyId/questions', getQuestions);
+router.post('/:surveyId/questions', createQuestion);
+router.put('/:surveyId/questions/:questionId', updateQuestion);
+router.delete('/:surveyId/questions/:questionId', deleteQuestion);
 
 export default router;
