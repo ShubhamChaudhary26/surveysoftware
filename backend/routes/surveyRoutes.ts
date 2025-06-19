@@ -1,9 +1,9 @@
-// src/routes/surveyRoutes.ts
 import { Router } from 'express';
-import { createSurvey } from '../controllers/surveyController';
+import { createSurvey, getSurveys } from '../controllers/surveyController';
 
 const router = Router();
 
 router.post('/', createSurvey);
+router.get('/', getSurveys);
 
 export default router;

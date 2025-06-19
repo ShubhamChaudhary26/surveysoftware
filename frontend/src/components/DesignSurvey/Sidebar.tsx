@@ -1,94 +1,185 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import LongAnswerForm from "../LongAnswerCard/LongAnswerCard";
 import MultiChoiseAnswer from "../MultiChoiseAnswer/MultiChoiseAnswer";
 import StarRating from "../StarRating/StarRating";
 
+interface Survey {
+  _id: string;
+  name: string;
+  description?: string;
+}
+
 const Sidebar: React.FC = () => {
   const [activeComponent, setActiveComponent] = useState<string | null>(null);
+  const [surveys, setSurveys] = useState<Survey[]>([]);
+  const [selectedSurveyId, setSelectedSurveyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Fetch surveys on mount and when newSurvey query param is present
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchSurveys = async () => {
+      try {
+        console.log("Fetching surveys...");
+        const response = await fetch("http://localhost:5000/api/surveys", {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP error! Status: ${response.status}`);
+        }
+        const data = await response.json();
+        console.log("Fetched surveys:", data);
+        if (isMounted) {
+          setSurveys(data);
+          setError(null);
+          // Clear query param after fetching to prevent repeated triggers
+          if (searchParams.get("newSurvey")) {
+            router.replace("/designsurvey");
+          }
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          setError("Failed to fetch surveys. Check console for details.");
+          console.error("Fetch error:", err);
+        }
+      }
+    };
+
+    fetchSurveys();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [searchParams, router]);
+
+  const handleSurveySelect = (surveyId: string) => {
+    setSelectedSurveyId(surveyId);
+    setActiveComponent(null);
+  };
 
   const handleComponentToggle = (component: string) => {
+    if (!selectedSurveyId) {
+      setError("Please select a survey first");
+      return;
+    }
     setActiveComponent(activeComponent === component ? null : component);
+    setError(null);
   };
 
   return (
     <div className="flex">
       {/* Sidebar Panel */}
       <div className="w-84 bg-sidebar p-4 border-r min-h-screen overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-size-header text-primary font-bold">
-            QUESTION TYPES
+        {/* Create Survey Link */}
+        <div className="mb-6">
+          <h2 className="text-size-header text-primary font-bold mb-2">
+            SURVEYS
           </h2>
-          <button
-            onClick={() => handleComponentToggle("LongAnswer")}
-            className="text-white  bg-[var(--primary-color)] px-3 py-1 rounded-md"
-          >
-            +
-          </button>
+          
         </div>
 
-        <div className="space-y-2">
-          <SidebarButton
-            label="Multiple Choice (One Answer)"
-            icon="multiple-choice-one"
-            onClick={() => handleComponentToggle("MultiChoice")}
-          />
-          <SidebarButton
-            label="Multiple Choice (Many Answers)"
-            icon="multiple-choice-many"
-          />
-          <SidebarButton label="Dropdown (One Answer)" icon="dropdown-one" />
-          <SidebarButton label="Dropdown (Many Answers)" icon="dropdown-many" />
-          <SidebarButton label="Image Selection" icon="image-selection" />
-          <SidebarButton label="Rating Scale" icon="rating-scale" />
-          <SidebarButton
-            label="Star Rating"
-            icon="star-rating"
-            onClick={() => handleComponentToggle("StarRating")}
-          />
-          <SidebarButton label="NPS" icon="nps" />
-          <SidebarButton label="Slider Scale" icon="slider-scale" />
-          <SidebarButton label="Continuous Sum" icon="continuous-sum" />
-          <SidebarButton label="Ranking" icon="ranking" />
-          <SidebarButton label="Boolean (Yes/No)" icon="boolean" />
-          <SidebarButton
-            label="Matrix Choice (One Answer)"
-            icon="matrix-choice-one"
-          />
-          <SidebarButton
-            label="Matrix Choice (Many Answers)"
-            icon="matrix-choice-many"
-          />
-          <SidebarButton
-            label="Matrix Rating Scale"
-            icon="matrix-rating-scale"
-          />
-          <SidebarButton label="Matrix Star Rating" icon="matrix-star-rating" />
-          <SidebarButton label="Matrix Dropdown" icon="matrix-dropdown" />
-          <SidebarButton label="Matrix Grid" icon="matrix-grid" />
-          <SidebarButton label="Short Answer" icon="short-answer" />
-          <SidebarButton
-            label="Long Answer"
-            icon="long-answer"
-            onClick={() => handleComponentToggle("LongAnswer")}
-          />
-          <SidebarButton label="Number" icon="number" />
-          <SidebarButton label="Email" icon="email" />
-          <SidebarButton label="Date/Time" icon="date-time" />
-          <SidebarButton label="Multiple Textboxes" icon="multiple-textboxes" />
-          <SidebarButton label="Full Name" icon="full-name" />
-          <SidebarButton label="Contact Information" icon="contact-info" />
-          <SidebarButton label="Signature" icon="signature" />
-          <SidebarButton label="File Upload" icon="file-upload" />
-          <SidebarButton
-            label="Heading/Description"
-            icon="heading-description"
-          />
+        {/* Surveys List */}
+        <div className="mb-6">
+          <h3 className="text-size-small text-primary font-bold mb-2">
+            YOUR SURVEYS
+          </h3>
+          {surveys.length > 0 ? (
+            surveys.map((survey) => (
+              <SidebarButton
+                key={survey._id}
+                label={survey.name}
+                icon="existing-surveys"
+                onClick={() => handleSurveySelect(survey._id)}
+                isActive={selectedSurveyId === survey._id}
+              />
+            ))
+          ) : (
+            <p className="text-primary text-size-body">No surveys available</p>
+          )}
+        </div>
+
+        {/* Question Types */}
+        <div className="mb-6 border-t border-default pt-4">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-size-header text-primary font-bold">
+              QUESTION TYPES
+            </h2>
+            <button
+              onClick={() => handleComponentToggle("LongAnswer")}
+              className="text-white bg-[var(--primary-color)] px-3 py-1 rounded-md"
+            >
+              +
+            </button>
+          </div>
+          <div className="space-y-2">
+            <SidebarButton
+              label="Multiple Choice (One Answer)"
+              icon="multiple-choice-one"
+              onClick={() => handleComponentToggle("MultiChoice")}
+            />
+            <SidebarButton
+              label="Multiple Choice (Many Answers)"
+              icon="multiple-choice-many"
+            />
+            <SidebarButton label="Dropdown (One Answer)" icon="dropdown-one" />
+            <SidebarButton label="Dropdown (Many Answers)" icon="dropdown-many" />
+            <SidebarButton label="Image Selection" icon="image-selection" />
+            <SidebarButton label="Rating Scale" icon="rating-scale" />
+            <SidebarButton
+              label="Star Rating"
+              icon="star-rating"
+              onClick={() => handleComponentToggle("StarRating")}
+            />
+            <SidebarButton label="NPS" icon="nps" />
+            <SidebarButton label="Slider Scale" icon="slider-scale" />
+            <SidebarButton label="Continuous Sum" icon="continuous-sum" />
+            <SidebarButton label="Ranking" icon="ranking" />
+            <SidebarButton label="Boolean (Yes/No)" icon="boolean" />
+            <SidebarButton
+              label="Matrix Choice (One Answer)"
+              icon="matrix-choice-one"
+            />
+            <SidebarButton
+              label="Matrix Choice (Many Answers)"
+              icon="matrix-choice-many"
+            />
+            <SidebarButton
+              label="Matrix Rating Scale"
+              icon="matrix-rating-scale"
+            />
+            <SidebarButton label="Matrix Star Rating" icon="matrix-star-rating" />
+            <SidebarButton label="Matrix Dropdown" icon="matrix-dropdown" />
+            <SidebarButton label="Matrix Grid" icon="matrix-grid" />
+            <SidebarButton label="Short Answer" icon="short-answer" />
+            <SidebarButton
+              label="Long Answer"
+              icon="long-answer"
+              onClick={() => handleComponentToggle("LongAnswer")}
+            />
+            <SidebarButton label="Number" icon="number" />
+            <SidebarButton label="Email" icon="email" />
+            <SidebarButton label="Date/Time" icon="date-time" />
+            <SidebarButton label="Multiple Textboxes" icon="multiple-textboxes" />
+            <SidebarButton label="Full Name" icon="full-name" />
+            <SidebarButton label="Contact Information" icon="contact-info" />
+            <SidebarButton label="Signature" icon="signature" />
+            <SidebarButton label="File Upload" icon="file-upload" />
+            <SidebarButton
+              label="Heading/Description"
+              icon="heading-description"
+            />
+          </div>
         </div>
 
         {/* Question Bank */}
-        <div className="mt-6 border-t border-default pt-4">
+        <div className="mb-6 border-t border-default pt-4">
           <h3 className="text-size-small text-primary font-bold mb-2">
             QUESTION BANK
           </h3>
@@ -101,19 +192,32 @@ const Sidebar: React.FC = () => {
         </div>
 
         {/* Trash */}
-        <div className="mt-4 border-t border-default pt-4">
+        <div className="border-t border-default pt-4">
           <h3 className="text-size-small text-primary font-bold mb-2">
             TRASHED ITEMS
           </h3>
           <SidebarButton label="Trash" icon="trash" />
         </div>
+
+        {/* Error Message */}
+        {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
       </div>
 
       {/* Right Side Form Panel */}
       <div className="flex-1 p-6">
-        {activeComponent === "LongAnswer" && <LongAnswerForm />}
-        {activeComponent === "MultiChoice" && <MultiChoiseAnswer />}
-        {activeComponent === "StarRating" && <StarRating />}
+        {selectedSurveyId ? (
+          <>
+            {activeComponent === "LongAnswer" && (
+              <LongAnswerForm surveyId={selectedSurveyId} />
+            )}
+            {activeComponent === "MultiChoice" && (
+              <MultiChoiseAnswer surveyId={selectedSurveyId} />
+            )}
+            
+          </>
+        ) : (
+          <p className="text-gray-500">Select a survey to add questions</p>
+        )}
       </div>
     </div>
   );
@@ -123,10 +227,12 @@ const SidebarButton = ({
   label,
   icon,
   onClick,
+  isActive = false,
 }: {
   label: string;
   icon?: string;
   onClick?: () => void;
+  isActive?: boolean;
 }) => {
   const renderIcon = () => {
     switch (icon) {
@@ -665,7 +771,9 @@ const SidebarButton = ({
 
   return (
     <button
-      className="w-full text-left px-3 py-2 rounded hover:bg-gray-200 flex items-center space-x-2 text-primary text-size-body"
+      className={`w-full text-left px-3 py-2 rounded hover:bg-gray-200 flex items-center space-x-2 text-primary text-size-body ${
+        isActive ? "bg-gray-300" : ""
+      }`}
       onClick={onClick}
     >
       {renderIcon()}

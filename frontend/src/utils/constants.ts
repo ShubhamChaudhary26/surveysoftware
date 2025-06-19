@@ -1,0 +1,35 @@
+// src/constants/questionTypes.ts
+
+export const QuestionTypes = [
+  'MultipleChoiceOne',
+  'MultipleChoiceMany',
+  'DropdownOne',
+  'DropdownMany',
+  'ImageSelection',
+  'RatingScale',
+  'StarRating',
+  'NPS',
+  'SliderScale',
+  'ContinuousSum',
+  'Ranking',
+  'Boolean',
+  'MatrixChoiceOne',
+  'MatrixChoiceMany',
+  'MatrixRatingScale',
+  'MatrixStarRating',
+  'MatrixDropdown',
+  'MatrixGrid',
+  'ShortAnswer',
+  'LongAnswer',
+  'Number',
+  'Email',
+  'DateTime',
+  'MultipleTextboxes',
+  'FullName',
+  'ContactInformation',
+  'Signature',
+  'FileUpload',
+  'HeadingDescription',
+] as const;
+
+export type QuestionType = typeof QuestionTypes[number];

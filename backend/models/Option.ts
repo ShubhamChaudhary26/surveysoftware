@@ -1,7 +1,5 @@
-// src/models/Option.ts
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-// 👇 Input option type (no other change)
 interface IInputOption {
   label: string;
   value: string;
@@ -10,37 +8,66 @@ interface IInputOption {
 export interface IOption extends Document {
   _id: Types.ObjectId;
   questionId: Types.ObjectId;
-  input: IInputOption[]; 
+  input: IInputOption[];
   min: number;
   max: number;
   selected: boolean;
   followUpResponse: string;
   isCustom: boolean;
+  rating?: number;
 }
 
-// 👇 Subschema for input array
 const inputOptionSchema = new Schema<IInputOption>(
   {
-    label: { type: String, required: true },
-    value: { type: String, required: true }
+    label: { 
+      type: String, 
+      required: [true, 'Label is required'], 
+      trim: true 
+    },
+    value: { 
+      type: String, 
+      required: [true, 'Value is required'], 
+      trim: true 
+    },
   },
   { _id: false }
 );
 
-// 👇 Main option schema — no change except input field
 const optionSchema = new Schema<IOption>(
   {
-    questionId: { type: Schema.Types.ObjectId, ref: 'Question', required: true },
-    input: { type: [inputOptionSchema], required: true },
-    min: { type: Number },
-    max: { type: Number },
+    questionId: { 
+      type: Schema.Types.ObjectId, 
+      ref: 'Question', 
+      required: [true, 'Question ID is required'] 
+    },
+    input: { 
+      type: [inputOptionSchema], 
+      required: [true, 'Input array is required'],
+      validate: {
+        validator: (value: IInputOption[]) => Array.isArray(value) && value.length > 0,
+        message: 'Input must be a non-empty array of label/value pairs'
+      }
+    },
+    min: { type: Number, default: 1 },
+    max: { type: Number, default: 5 },
     selected: { type: Boolean, default: false },
     followUpResponse: { type: String, default: '' },
-    isCustom: { type: Boolean, default: false }
+    isCustom: { type: Boolean, default: false },
+    rating: { type: Number, default: null },
   },
-  { timestamps: true }
+  { 
+    timestamps: true,
+    validateBeforeSave: true
+  }
 );
 
-
+// Optional pre-save check (already covered by schema validation)
+optionSchema.pre('save', function (next) {
+  if (this.isModified('input') && (!this.input || this.input.length === 0)) {
+    next(new Error('Input array cannot be empty'));
+  } else {
+    next();
+  }
+});
 
 export default mongoose.model<IOption>('Option', optionSchema);

@@ -1,5 +1,4 @@
-// src/server.ts
-import express, { Express } from 'express';
+import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import surveyRoutes from './routes/surveyRoutes';
@@ -15,7 +14,11 @@ const app: Express = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: 'http://localhost:3000', // or 'http://localhost:5173' for Vite
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  allowedHeaders: ['Content-Type'],
+}));
 app.use(express.json());
 
 // MongoDB Connection
@@ -28,7 +31,7 @@ if (!DB_URL) {
 mongoose
   .connect(DB_URL, {
     autoIndex: true,
-    serverSelectionTimeoutMS: 30000, // Increase timeout to 30s
+    serverSelectionTimeoutMS: 30000,
   })
   .then(() => {
     console.log('Connected to MongoDB Atlas');
@@ -37,11 +40,28 @@ mongoose
     console.error('MongoDB connection error:', error.message, error.stack);
   });
 
+// Log all requests
+app.use((req: Request, res: Response, next: NextFunction) => {
+  console.log(`➡️ Incoming ${req.method} request to ${req.url}`);
+  next();
+});
+
 // Routes
 app.use('/api/surveys', surveyRoutes);
-app.use('/api/questions', questionRoutes); // Separated routes
-app.use('/api/options', optionRoutes);
+app.use('/api/surveys', questionRoutes);
+app.use('/api/surveys', optionRoutes); // Mount optionRoutes under /api/surveys
 app.use('/api/answers', answerRoutes);
+
+// Handle unknown routes
+app.use((req: Request, res: Response) => {
+  res.status(404).json({ message: 'Route not found' });
+});
+
+// Global error handler
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  console.error('Server error:', err.stack);
+  res.status(500).json({ message: 'Internal server error', error: err.message });
+});
 
 // Start Server
 app.listen(PORT, () => {

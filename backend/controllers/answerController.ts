@@ -1,35 +1,40 @@
-// src/controllers/answerController.ts
 import { Request, Response } from 'express';
-import Survey from '../models/Survey';
+import Survey from '../models/survey';
 import Question from '../models/question';
 import Option from '../models/option';
 import { IOption } from '../models/option';
 
 interface LongAnswerBody {
   answer: string;
-  email: string;
 }
 
 interface MultiChoiceBody {
   surveyId: string;
   selectedOptions: string[];
   followUpResponses: { [key: string]: string };
-  email: string;
 }
 
+interface StarRatingBody {
+  rating: number;
+}
+
+// 🔹 Submit Long Answer
 export const submitLongAnswer = async (req: Request, res: Response): Promise<void> => {
   try {
     const { surveyId, questionId } = req.params;
-    const { answer, email }: LongAnswerBody = req.body;
-    if (!answer || !email) {
-      res.status(400).json({ message: 'Answer and email are required' });
+    const { answer }: LongAnswerBody = req.body;
+
+    if (!answer) {
+      res.status(400).json({ message: 'Answer is required' });
       return;
     }
+
     const question = await Question.findOne({ _id: questionId, surveyId, type: 'LongAnswer' });
     if (!question) {
       res.status(404).json({ message: 'Question not found or not a LongAnswer type' });
       return;
     }
+
     res.status(201).json({
       message: 'Answer submitted successfully',
       answer: { questionId, answer, submittedAt: new Date() },
@@ -39,11 +44,58 @@ export const submitLongAnswer = async (req: Request, res: Response): Promise<voi
   }
 };
 
+// 🔹 Submit Star Rating
+export const submitStarRating = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { surveyId, questionId } = req.params;
+    const { rating }: StarRatingBody = req.body;
+
+    if (typeof rating !== 'number' || rating < 1 || rating > 5) {
+      res.status(400).json({ message: 'Rating must be a number between 1 and 5.' });
+      return;
+    }
+
+    const question = await Question.findOne({ _id: questionId, surveyId, type: 'StarRating' });
+    if (!question) {
+      res.status(404).json({ message: 'Question not found or not a StarRating type.' });
+      return;
+    }
+
+    let option = await Option.findOne({ questionId });
+
+    if (!option) {
+      option = new Option({
+        questionId,
+        input: [],
+        min: 1,
+        max: 5,
+        rating,
+        selected: true,
+        followUpResponse: '',
+        isCustom: false,
+      });
+    } else {
+      option.rating = rating;
+      option.selected = true;
+    }
+
+    await option.save();
+
+    res.status(201).json({
+      message: 'Star rating submitted successfully',
+      rating,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Error submitting star rating', error: (error as Error).message });
+  }
+};
+
+// 🔹 Multiple Choice Answer with Follow-Up
 export const createSurveyResponse = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { surveyId, selectedOptions, followUpResponses, email }: MultiChoiceBody = req.body;
+    const { surveyId, selectedOptions, followUpResponses }: MultiChoiceBody = req.body;
 
-    if (!surveyId || !selectedOptions || !followUpResponses || !email) {
+    if (!surveyId || !selectedOptions || !followUpResponses) {
       res.status(400).json({ message: 'Missing required fields.' });
       return;
     }
@@ -82,7 +134,6 @@ export const createSurveyResponse = async (req: Request, res: Response): Promise
       await question.save();
     }
 
-    // ✅ Predefined options creation
     const predefinedOptions = [
       'Maruti Swift',
       'Hyundai Creta',
@@ -107,7 +158,6 @@ export const createSurveyResponse = async (req: Request, res: Response): Promise
       await question.save();
     }
 
-    // ✅ Insert or update selected options
     for (const optionText of selectedOptions) {
       let option: IOption | null = await Option.findOne({
         questionId: question._id,
@@ -115,7 +165,6 @@ export const createSurveyResponse = async (req: Request, res: Response): Promise
       });
 
       if (!option) {
-        // Custom option
         option = new Option({
           questionId: question._id,
           input: [{ label: optionText, value: optionText.toLowerCase().replace(/\s+/g, '_') }],
@@ -147,12 +196,11 @@ export const createSurveyResponse = async (req: Request, res: Response): Promise
   }
 };
 
-
+// 🔹 Get Survey Responses
 export const getSurveyResponses = async (req: Request, res: Response): Promise<void> => {
   try {
     const { surveyId } = req.params;
     const { email } = req.query as { email: string };
-
 
     const questions = await Question.find({ surveyId, type: 'MultipleChoiceOne' }).populate<{ options: IOption[] }>('options');
     if (!questions || questions.length === 0) {
@@ -171,6 +219,7 @@ export const getSurveyResponses = async (req: Request, res: Response): Promise<v
           selected: opt.selected,
           followUpResponse: opt.followUpResponse,
           isCustom: opt.isCustom,
+          rating: opt.rating,
         })),
       }))
     );

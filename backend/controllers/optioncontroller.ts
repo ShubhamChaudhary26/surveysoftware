@@ -1,9 +1,11 @@
-// src/controllers/optionController.ts
+// controllers/optioncontroller.ts
+
 import { Request, Response } from 'express';
-import Survey from '../models/Survey';
+import mongoose from 'mongoose';
 import Question from '../models/question';
 import Option from '../models/option';
-import { QuestionTypes } from '.././utils/constants';
+import { IOption } from '../models/option';
+import { QuestionTypes } from '../utils/constants';
 
 interface IInputOption {
   label: string;
@@ -12,75 +14,74 @@ interface IInputOption {
 
 interface OptionBody {
   input: IInputOption[];
-  min: number;
-  max: number;
-  email: string;
+  min?: number;
+  max?: number;
 }
 
-export const createOption = async (req: Request, res: Response): Promise<void> => {
+export const createOptions = async (req: Request, res: Response): Promise<void> => {
   try {
     const { surveyId, questionId } = req.params;
-    const { input, min, max, email }: OptionBody = req.body;
+    const options: OptionBody[] = req.body;
 
-    // ✅ Input validation
-    if (
-      !Array.isArray(input) ||
-      input.length === 0 ||
-      input.some(opt => typeof opt.label !== 'string' || typeof opt.value !== 'string') ||
-      min === undefined ||
-      max === undefined
-    ) {
-      res.status(400).json({ message: 'Invalid input format. Must be array of { label, value }, with min and max.' });
+    console.log("📦 Bulk Option Body:", JSON.stringify(req.body, null, 2));
+
+    if (!Array.isArray(options) || options.length === 0) {
+      res.status(400).json({ message: 'Body must be a non-empty array of options.' });
       return;
     }
 
-    // ✅ Question existence check
     const question = await Question.findOne({ _id: questionId, surveyId });
     if (!question) {
-      res.status(404).json({ message: 'Question not found' });
+      res.status(404).json({ message: 'Question not found.' });
       return;
     }
-
-    // ✅ Allowed question types
-    // const allowedTypes = [
-    //   'MultipleChoiceOne',
-    //   'MultipleChoiceMany',
-    //   'MatrixChoiceOne',
-    //   'MatrixChoiceMany',
-    //   'DropdownOne',
-    //   'DropdownMany',
-    //   'MatrixChoiceOne',
-    //   'ContinuousSum'
-    // ];
 
     if (!QuestionTypes.includes(question.type)) {
-      res.status(400).json({ message: 'Options are not allowed for this question type' });
+      res.status(400).json({ message: 'Options not allowed for this question type.' });
       return;
     }
 
-    // ✅ Create and save the option
-    const option = await Option.create({
-      questionId,
-      input,
-      min,
-      max
-    });
+    const createdOptions: IOption[] = [];
 
-    // ✅ Add option to question
-    question.options.push(option._id);
+    for (const opt of options) {
+      const { input, min = 1, max = 5 } = opt;
+
+      if (
+        !Array.isArray(input) ||
+        input.length === 0 ||
+        input.some(i => !i.label?.trim() || !i.value?.trim())
+      ) {
+        res.status(400).json({
+          message: 'Each option must have a non-empty input array with valid label and value.',
+        });
+        return;
+      }
+
+      const newOption = new Option({
+        questionId: new mongoose.Types.ObjectId(questionId),
+        input,
+        min,
+        max,
+      });
+
+      await newOption.save(); // validation handled by schema
+      createdOptions.push(newOption);
+      question.options.push(newOption._id);
+    }
+
     await question.save();
 
-    // ✅ Send success response
     res.status(201).json({
-      message: 'Option added successfully',
-      optionId: option._id,
-      input: option.input,
-      min: option.min,
-      max: option.max
+      message: `${createdOptions.length} options created successfully.`,
+      options: createdOptions.map((opt) => ({
+        optionId: opt._id.toString(),
+        input: opt.input,
+        min: opt.min,
+        max: opt.max,
+      })),
     });
-
-  } catch (error) {
-    console.error('Error in createOption:', error);
-    res.status(500).json({ message: 'Error adding option', error });
+  } catch (error: any) {
+    console.error('❌ Error in createOptions:', error.message);
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
