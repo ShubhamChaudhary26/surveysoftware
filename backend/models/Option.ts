@@ -1,73 +1,54 @@
-import mongoose, { Schema, Document, Types } from 'mongoose';
+// src/models/Option.ts
+import mongoose, { Schema } from 'mongoose';
 
-interface IInputOption {
-  label: string;
-  value: string;
-}
-
-export interface IOption extends Document {
-  _id: Types.ObjectId;
-  questionId: Types.ObjectId;
-  input: IInputOption[];
-  min: number;
-  max: number;
-  selected: boolean;
-  followUpResponse: string;
-  isCustom: boolean;
-  rating?: number;
-}
-
-const inputOptionSchema = new Schema<IInputOption>(
+export const inputOptionSchema = new Schema(
   {
-    label: { 
-      type: String, 
-      required: [true, 'Label is required'], 
-      trim: true 
+    label: {
+      type: String,
+      required: [true, 'Label is required'],
+      trim: true,
     },
-    value: { 
-      type: String, 
-      required: [true, 'Value is required'], 
-      trim: true 
+    value: {
+      type: String,
+      required: [true, 'Value is required'],
+      trim: true,
+    },
+    isSelected: {
+      type: Boolean,
+      default: false,
+    },
+    isVisible: {
+      type: Boolean,
+      default: true,
+    },
+    isRequired: {
+      type: Boolean,
+      default: false,
     },
   },
   { _id: false }
 );
 
-const optionSchema = new Schema<IOption>(
+const optionSchema = new Schema(
   {
-    questionId: { 
-      type: Schema.Types.ObjectId, 
-      ref: 'Question', 
-      required: [true, 'Question ID is required'] 
+    questionId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Question',
+      required: [true, 'Question ID is required'],
     },
-    input: { 
-      type: [inputOptionSchema], 
+    input: {
+      type: [inputOptionSchema],
       required: [true, 'Input array is required'],
       validate: {
-        validator: (value: IInputOption[]) => Array.isArray(value) && value.length > 0,
-        message: 'Input must be a non-empty array of label/value pairs'
-      }
+        validator: (value: any[]) => Array.isArray(value) && value.length > 0,
+        message: 'Input must be a non-empty array of label/value pairs',
+      },
     },
     min: { type: Number, default: 1 },
     max: { type: Number, default: 5 },
-    selected: { type: Boolean, default: false },
-    followUpResponse: { type: String, default: '' },
-    isCustom: { type: Boolean, default: false },
-    rating: { type: Number, default: null },
   },
-  { 
-    timestamps: true,
-    validateBeforeSave: true
-  }
+  { timestamps: true }
 );
 
-// Optional pre-save check (already covered by schema validation)
-optionSchema.pre('save', function (next) {
-  if (this.isModified('input') && (!this.input || this.input.length === 0)) {
-    next(new Error('Input array cannot be empty'));
-  } else {
-    next();
-  }
-});
 
-export default mongoose.model<IOption>('Option', optionSchema);
+export default mongoose.model('Option', optionSchema);

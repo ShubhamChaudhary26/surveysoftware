@@ -1,82 +1,153 @@
 import { Request, Response } from 'express';
-import Survey from '../models/survey';
 import Question from '../models/question';
-import { IOption } from '../models/option';
-import OptionModel from '../models/option';
+import Survey from '../models/survey';
+import Option from '../models/option';
+import ResponseModel from '../models/response';
+import { Types } from 'mongoose';
 
-interface QuestionBody {
-  text: string;
-  type: string;
-  required?: boolean;
-}
-
-export const getQuestions = async (req: Request, res: Response): Promise<void> => {
+// Create Question
+export const createQuestion = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { surveyId } = req.params;
-    console.log(`Fetching questions for surveyId: ${surveyId}`);
-    const survey = await Survey.findById(surveyId);
-    if (!survey) {
-      res.status(404).json({ message: 'Survey not found' });
+    const { surveyId, text, type, IsRequired, options } = req.body; 
+
+    if (!surveyId || !text || !type) {
+      res.status(400).json({ success: false, message: 'Missing required fields' });
       return;
     }
-    const questions = await Question.find({ surveyId }).populate<{ options: IOption[] }>('options');
-    res.status(200).json(
-      questions.map((q) => ({
-        questionId: q._id.toString(),
-        text: q.text,
-        type: q.type === 'LongAnswer' ? 'open' : q.type,
-        required: q.required,
-        options: q.options?.map((o) => ({
-          optionId: o._id.toString(),
-          input: o.input,
-          min: o.min,
-          max: o.max,
-        })) || [],
-      }))
-    );
+
+    if (!Types.ObjectId.isValid(surveyId)) {
+      res.status(400).json({ success: false, message: 'Invalid surveyId' });
+      return;
+    }
+
+    const survey = await Survey.findById(surveyId);
+    if (!survey) {
+      res.status(404).json({ success: false, message: 'Survey not found' });
+      return;
+    }
+
+    const question = new Question({
+      surveyId,
+      text,
+      type,
+      IsRequired: IsRequired || false, 
+      options: options || [],
+    });
+
+    await question.save();
+
+    survey.questions.push(question._id);
+    await survey.save();
+
+    res.status(201).json({ success: true, message: 'Question created successfully', question });
   } catch (error: any) {
-    console.error('Error fetching questions:', error.message, error.stack);
-    res.status(500).json({ message: 'Error fetching questions', error: error.message });
+    res.status(500).json({ success: false, message: 'Error creating question', error: error.message });
   }
 };
 
-export const createQuestion = async (req: Request, res: Response): Promise<void> => {
+// Get All Questions (by surveyId)
+export const getQuestionsBySurvey = async (req: Request, res: Response): Promise<void> => {
   try {
     const { surveyId } = req.params;
-    const { text, type, required }: QuestionBody = req.body;
-    console.log('Creating question for survey:', surveyId, { text, type, required });
 
-    if (!text?.trim() || !type) {
-      res.status(400).json({ message: 'Text and type are required' });
+    if (!Types.ObjectId.isValid(surveyId)) {
+      res.status(400).json({ success: false, message: 'Invalid surveyId' });
       return;
     }
 
-    const survey = await Survey.findById(surveyId);
-    if (!survey) {
-      res.status(404).json({ message: 'Survey not found' });
-      return;
-    }
+    const questions = await Question.find({ surveyId })
+      .populate('options')
+      .exec();
 
-    const mappedType = type === 'open' ? 'LongAnswer' : type;
-    const question = await Question.create({
-      surveyId,
-      text: text.trim(),
-      type: mappedType,
-      required: required || false,
-    });
-
-    await Survey.findByIdAndUpdate(surveyId, { $push: { questions: question._id } });
-
-    console.log('Created question:', question);
-    res.status(201).json({
-      questionId: question._id.toString(),
-      text: question.text,
-      type: question.type === 'LongAnswer' ? 'open' : question.type,
-      required: question.required,
-      options: [],
-    });
+    res.status(200).json({ success: true, questions });
   } catch (error: any) {
-    console.error('Error creating question:', error.message, error.stack);
-    res.status(500).json({ message: 'Error adding question', error: error.message });
+    res.status(500).json({ success: false, message: 'Error fetching questions', error: error.message });
+  }
+};
+
+// Get Single Question
+export const getQuestionById = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    const question = await Question.findById(id)
+      .populate('options')
+      .exec();
+
+    if (!question) {
+      res.status(404).json({ success: false, message: 'Question not found' });
+      return;
+    }
+
+    res.status(200).json({ success: true, question });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error fetching question', error: error.message });
+  }
+};
+
+// Update Question
+export const updateQuestion = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { surveyId, text, type, IsRequired, options } = req.body; // Changed isRequired to IsRequired
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    if (surveyId && !Types.ObjectId.isValid(surveyId)) {
+      res.status(400).json({ success: false, message: 'Invalid surveyId' });
+      return;
+    }
+
+    const question = await Question.findByIdAndUpdate(
+      id,
+      { surveyId, text, type, IsRequired, options },
+      { new: true, runValidators: true }
+    )
+      .populate('options')
+      .exec();
+
+    if (!question) {
+      res.status(404).json({ success: false, message: 'Question not found' });
+      return;
+    }
+
+    res.status(200).json({ success: true, message: 'Question updated successfully', question });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error updating question', error: error.message });
+  }
+};
+
+// Delete Question
+export const deleteQuestion = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    const question = await Question.findByIdAndDelete(id);
+
+    if (!question) {
+      res.status(404).json({ success: false, message: 'Question not found' });
+      return;
+    }
+
+    await Survey.updateOne({ _id: question.surveyId }, { $pull: { questions: id } });
+    await Option.deleteMany({ questionId: id });
+    await ResponseModel.deleteMany({ questionId: id });
+
+    res.status(200).json({ success: true, message: 'Question deleted successfully' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error deleting question', error: error.message });
   }
 };

@@ -1,115 +1,297 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { FaPlus, FaTrash } from "react-icons/fa";
+
+interface InputOption {
+  label: string;
+  value: string;
+}
+
+interface Option {
+  optionId: string;
+  input: InputOption[];
+  min: number;
+  max: number;
+  selected: boolean;
+  isCustom: boolean;
+}
 
 interface Question {
   questionId: string;
   text: string;
-  type: string;
+  type: "open" | "MultipleChoiceOne" | "MultipleChoiceMany";
   required: boolean;
-  options: { optionId: string; input: { label: string; value: string }[]; min?: number; max?: number }[];
+  options?: Option[];
+  createdAt?: string;
+  variable?: string;
+  variableReference?: string;
+  variableLabel?: string;
 }
 
-interface LongAnswerFormProps {
+interface SingleChoiceFormProps {
   surveyId: string;
   onQuestionAdded?: () => void;
-  onCancel?: () => void; // Added for consistency with other components
+  onCancel?: () => void;
 }
 
-const LongAnswerForm: React.FC<LongAnswerFormProps> = ({ surveyId, onQuestionAdded, onCancel }) => {
+const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestionAdded, onCancel }) => {
   const [text, setText] = useState<string>("");
   const [required, setRequired] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [options, setOptions] = useState<InputOption[]>([{ label: "", value: "" }, { label: "", value: "" }]);
+  const [variableReference, setVariableReference] = useState<string>("");
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [success, setSuccess] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const [referenceQuestions, setReferenceQuestions] = useState<Question[]>([]);
   const [isFetching, setIsFetching] = useState<boolean>(false);
+  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Fetch questions for the survey
-  const fetchQuestions = async () => {
-    setIsFetching(true);
-    try {
-      console.log(`Fetching questions for surveyId: ${surveyId}`);
-      const response = await fetch(`http://localhost:5000/api/surveys/${surveyId}/questions`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-      });
+  // Validate options
+  const areOptionsValid = () => {
+    const valid = options.length >= 2 && options.every((opt) => opt.label.trim().length > 0 && opt.value.trim().length > 0);
+    console.log("🔍 Options validation:", { options, valid });
+    return valid;
+  };
 
-      console.log("Fetch questions response status:", response.status);
-      console.log("Fetch questions response headers:", response.headers.get("content-type"));
+  // Check for circular references
+  const hasCircularReference = (questionId: string, refId: string, questions: Question[]): boolean => {
+    const visited = new Set<string>();
+    let currentId = refId;
 
-      if (!response.ok) {
-        const errorData = await response.text();
-        console.error("Fetch questions error:", errorData);
-        throw new Error(errorData || `HTTP error! Status: ${response.status}`);
-      }
+    while (currentId) {
+      if (visited.has(currentId)) return true; // Circular reference detected
+      if (currentId === questionId) return true; // Self-reference
+      visited.add(currentId);
+      const question = questions.find((q) => q.questionId === currentId);
+      currentId = question?.variableReference || "";
+    }
+    return false;
+  };
 
-      const data = await response.json();
-      console.log("Fetched questions:", data);
-      // Filter for Long Answer questions only
-      const longAnswerQuestions = data.filter((q: Question) => q.type === "open");
-      setQuestions(longAnswerQuestions);
-      setError(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to fetch questions");
-      console.error("Fetch questions error:", err.message, err.stack);
-    } finally {
+  // Fetch Single Choice questions for variable reference
+  const fetchQuestions = async (retries = 3, delay = 1000) => {
+    if (!surveyId) {
+      setError("Invalid survey ID. Please select a survey first.");
+      console.error("❌ Invalid surveyId:", surveyId);
       setIsFetching(false);
+      return;
+    }
+
+    setIsFetching(true);
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        console.log(`📡 Fetching questions for surveyId: ${surveyId} (Attempt ${attempt})`);
+        const response = await fetch(`http://localhost:5000/api/surveys/${surveyId}/questions`, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(5000),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.text();
+          console.error("❌ Fetch questions error:", { status: response.status, statusText: response.statusText, errorData });
+          throw new Error(errorData || `HTTP error! Status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        console.log("✅ Fetched questions:", JSON.stringify(data, null, 2));
+        // Filter MultipleChoiceOne questions, sort by createdAt or questionId
+        const singleChoiceQuestions = data
+          .filter((q: Question) => q.type.toLowerCase() === "multiplechoiceone")
+          .sort((a: Question, b: Question) => {
+            if (a.createdAt && b.createdAt) return a.createdAt.localeCompare(b.createdAt);
+            return a.questionId.localeCompare(b.questionId); // Fallback to questionId
+          });
+        console.log("🔍 Filtered and sorted single choice questions:", JSON.stringify(singleChoiceQuestions, null, 2));
+        setReferenceQuestions(singleChoiceQuestions);
+        if (singleChoiceQuestions.length === 0) {
+          setError("No Single Choice questions found. Create one first to use variables.");
+        } else {
+          setError(undefined);
+        }
+        setIsFetching(false);
+        return;
+      } catch (err: any) {
+        console.error(`❌ Fetch questions attempt ${attempt} failed:`, err.message, err.stack);
+        if (attempt === retries) {
+          setError(`Failed to fetch questions after ${retries} attempts: ${err.message}`);
+          setIsFetching(false);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
     }
   };
 
-  // Fetch questions when component mounts or surveyId changes
   useEffect(() => {
+    console.log("🔍 Survey ID:", surveyId);
     if (surveyId) fetchQuestions();
   }, [surveyId]);
 
-  // Handle form submission
+  // Get question number based on index in sorted referenceQuestions
+  const getQuestionNumber = (questionId: string) => {
+    const index = referenceQuestions.findIndex((q) => q.questionId === questionId);
+    return index >= 0 ? index + 1 : null;
+  };
+
+  // Handle Import Variable
+  const handleImportVariable = () => {
+    if (!variableReference) {
+      setError("Please select a Single Choice question first.");
+      return;
+    }
+    const questionNumber = getQuestionNumber(variableReference);
+    if (!questionNumber) {
+      setError("Invalid question selected.");
+      return;
+    }
+    if (hasCircularReference("", variableReference, referenceQuestions)) {
+      setError("Circular reference detected in variable selection.");
+      return;
+    }
+    const variableSyntax = `question${questionNumber}`;
+    if (textAreaRef.current) {
+      const textarea = textAreaRef.current;
+      const startPos = textarea.selectionStart || 0;
+      const endPos = textarea.selectionEnd || 0;
+      const newText = text.slice(0, startPos) + variableSyntax + text.slice(endPos);
+      setText(newText);
+      console.log("📝 Inserted variable syntax:", variableSyntax);
+      setTimeout(() => {
+        textarea.selectionStart = textarea.selectionEnd = startPos + variableSyntax.length;
+        textarea.focus();
+      }, 0);
+    }
+  };
+
+  const addOption = () => {
+    setOptions([...options, { label: "", value: "" }]);
+    console.log("➕ Added new option:", JSON.stringify([...options, { label: "", value: "" }], null, 2));
+  };
+
+  const removeOption = (index: number) => {
+    if (options.length > 2) {
+      const newOptions = options.filter((_, i) => i !== index);
+      setOptions(newOptions);
+      console.log("🗑️ Removed option at index", index, "New options:", JSON.stringify(newOptions, null, 2));
+    }
+  };
+
+  const updateOption = (index: number, field: keyof InputOption, value: string) => {
+    const newOptions = [...options];
+    newOptions[index][field] = value;
+    setOptions(newOptions);
+    console.log("✏️ Updated option at index", index, "Field:", field, "Value:", value);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccess(null);
+    setError(undefined);
+    setSuccess(undefined);
     setIsLoading(true);
 
-    // Validate inputs
     if (!text.trim()) {
       setError("Question text is required.");
       setIsLoading(false);
       return;
     }
 
-    try {
-      // Create the question
-      console.log("Sending question to backend:", { surveyId, text, type: "open", required });
-      const questionResponse = await fetch(
-        `http://localhost:5000/api/surveys/${surveyId}/questions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, type: "open", required }),
-        }
-      );
+    if (!areOptionsValid()) {
+      setError("At least two options with non-empty labels and values are required.");
+      setIsLoading(false);
+      return;
+    }
 
-      console.log("Question response status:", questionResponse.status);
-      console.log("Question response headers:", questionResponse.headers.get("content-type"));
+    if ((text.match(/question\d+/g) || text.includes("{variable}")) && !variableReference) {
+      setError("Please select a Single Choice question to reference for the variable.");
+      setIsLoading(false);
+      return;
+    }
+
+    if (variableReference && hasCircularReference("", variableReference, referenceQuestions)) {
+      setError("Circular reference detected in variable selection.");
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const questionPayload = {
+        text,
+        type: "MultipleChoiceOne",
+        required,
+        ...(variableReference && { variableReference }),
+      };
+      console.log("📤 Sending question to backend:", {
+        surveyId,
+        questionPayload: JSON.stringify(questionPayload, null, 2),
+      });
+      const questionResponse = await fetch(`http://localhost:5000/api/surveys/${surveyId}/questions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(questionPayload),
+        signal: AbortSignal.timeout(5000),
+      });
 
       if (!questionResponse.ok) {
         const errorData = await questionResponse.text();
-        console.error("Question response error:", errorData);
+        console.error("❌ Question response error:", { status: questionResponse.status, statusText: questionResponse.statusText, errorData });
         throw new Error(errorData || `HTTP error! Status: ${questionResponse.status}`);
       }
 
       const question = await questionResponse.json();
-      console.log("Created question:", question);
+      console.log("✅ Created question:", JSON.stringify(question, null, 2));
 
-      setSuccess("Question added successfully!");
+      if (!question.questionId) {
+        throw new Error("Question ID not returned from backend");
+      }
+
+      const optionsPayload = {
+        input: options.map((opt) => ({
+          label: opt.label.trim(),
+          value: opt.value.trim(),
+        })),
+        min: 1,
+        max: 1,
+        selected: false,
+        isCustom: false,
+      };
+
+      console.log("📤 Sending options to backend:", {
+        surveyId,
+        questionId: question.questionId,
+        optionsPayload: JSON.stringify(optionsPayload, null, 2),
+      });
+
+      const optionsResponse = await fetch(
+        `http://localhost:5000/api/surveys/${surveyId}/questions/${question.questionId}/options`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(optionsPayload),
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+
+      if (!optionsResponse.ok) {
+        const errorData = await optionsResponse.text();
+        console.error("❌ Options response error:", { status: optionsResponse.status, statusText: optionsResponse.statusText, errorData });
+        throw new Error(errorData || `HTTP error! Status: ${optionsResponse.status}`);
+      }
+
+      const createdOptions = await optionsResponse.json();
+      console.log("✅ Created options:", JSON.stringify(createdOptions, null, 2));
+
+      setSuccess("Single Choice question added successfully!");
       setText("");
       setRequired(false);
-      // Update questions list locally
-      setQuestions([...questions, question]);
+      setOptions([{ label: "", value: "" }, { label: "", value: "" }]);
+      setVariableReference("");
       onQuestionAdded?.();
+      setTimeout(() => fetchQuestions(), 500); // Delay to ensure backend sync
     } catch (err: any) {
-      setError(err.message || "Failed to add question");
-      console.error("Fetch error:", err.message, err.stack);
+      setError(err.message || "Failed to add question/options");
+      console.error("❌ Submit error:", err.message, err.stack);
     } finally {
       setIsLoading(false);
     }
@@ -117,27 +299,93 @@ const LongAnswerForm: React.FC<LongAnswerFormProps> = ({ surveyId, onQuestionAdd
 
   return (
     <div className="bg-white shadow-lg rounded-lg p-6 max-w-lg w-full">
-      <h3 className="text-xl font-bold text-[var(--primary-color)] mb-4">
-        Add Long Answer Question
-      </h3>
+      <h3 className="text-xl font-bold text-[var(--primary-color)] mb-4">Add Single Choice Question</h3>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label
-            htmlFor="questionText"
-            className="block text-sm font-medium text-gray-700"
-          >
+        <div className="relative">
+          <label htmlFor="questionText" className="block text-sm font-medium text-gray-700">
             Question Text
           </label>
           <textarea
             id="questionText"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            ref={textAreaRef}
             required
             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
-            placeholder="Enter your question"
+            placeholder="e.g., How was your satisfaction with question1?"
             rows={3}
             disabled={isLoading}
           />
+          <button
+            type="button"
+            onClick={handleImportVariable}
+            className="absolute bottom-2 right-2 bg-blue-100 text-blue-600 px-3 py-1 rounded-md hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] text-sm"
+            disabled={isLoading || variableReference === ""}
+          >
+            Import Variable
+          </button>
+        </div>
+
+        <div>
+          <label htmlFor="variableReference" className="block text-sm font-medium text-gray-700">
+            Reference Previous Single Choice Question (Optional for variable)
+          </label>
+          <select
+            id="variableReference"
+            value={variableReference}
+            onChange={(e) => setVariableReference(e.target.value)}
+            className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
+            disabled={isLoading || isFetching || referenceQuestions.length === 0}
+          >
+            <option value="">Select a question</option>
+            {referenceQuestions.map((q, index) => (
+              <option key={q.questionId} value={q.questionId}>
+                Question {index + 1}: {q.text}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Options</label>
+          {options.map((option, index) => (
+            <div key={index} className="flex space-x-2 mt-2">
+              <input
+                type="text"
+                value={option.label}
+                onChange={(e) => updateOption(index, "label", e.target.value)}
+                placeholder="Option label"
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
+                disabled={isLoading}
+              />
+              <input
+                type="text"
+                value={option.value}
+                onChange={(e) => updateOption(index, "value", e.target.value)}
+                placeholder="Option value"
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
+                disabled={isLoading}
+              />
+              {options.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => removeOption(index)}
+                  className="text-red-500 px-2 hover:text-red-700"
+                  disabled={isLoading}
+                >
+                  <FaTrash />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={addOption}
+            className="mt-2 text-[var(--primary-color)] underline hover:text-opacity-80"
+            disabled={isLoading}
+          >
+            <FaPlus className="inline mr-1" /> Add Option
+          </button>
         </div>
 
         <div className="flex items-center">
@@ -149,10 +397,7 @@ const LongAnswerForm: React.FC<LongAnswerFormProps> = ({ surveyId, onQuestionAdd
             className="h-4 w-4 text-[var(--primary-color)] focus:ring-[var(--primary-color)] border-gray-300 rounded"
             disabled={isLoading}
           />
-          <label
-            htmlFor="required"
-            className="ml-2 block text-sm font-medium text-gray-700"
-          >
+          <label htmlFor="required" className="ml-2 block text-sm font-medium text-gray-700">
             Required
           </label>
         </div>
@@ -163,9 +408,11 @@ const LongAnswerForm: React.FC<LongAnswerFormProps> = ({ surveyId, onQuestionAdd
         <div className="flex space-x-4">
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || !text.trim() || !areOptionsValid() || ((text.match(/question\d+/g) || text.includes("{variable}")) && variableReference === "")}
             className={`flex-1 bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] focus:ring-opacity-50 ${
-              isLoading ? "opacity-50 cursor-not-allowed" : ""
+              isLoading || !text.trim() || !areOptionsValid() || ((text.match(/question\d+/g) || text.includes("{variable}")) && variableReference === "")
+                ? "opacity-50 cursor-not-allowed"
+                : ""
             }`}
           >
             {isLoading ? "Adding..." : "Add Question"}
@@ -180,34 +427,8 @@ const LongAnswerForm: React.FC<LongAnswerFormProps> = ({ surveyId, onQuestionAdd
           </button>
         </div>
       </form>
-
-      {/* Display fetched questions */}
-      <div className="mt-6">
-        <h4 className="text-lg font-semibold text-[var(--primary-color)] mb-2">
-          Long Answer Questions
-        </h4>
-        {isFetching ? (
-          <p className="text-gray-500">Loading questions...</p>
-        ) : questions.length === 0 ? (
-          <p className="text-gray-500">No Long Answer questions found for this survey.</p>
-        ) : (
-          <ul className="space-y-2">
-            {questions.map((question) => (
-              <li
-                key={question.questionId}
-                className="p-3 bg-gray-100 rounded-md"
-              >
-                <p className="text-sm font-medium text-gray-800">
-                  {question.text} {question.required && <span className="text-red-500">*</span>}
-                </p>
-                <p className="text-xs text-gray-600">Type: Long Answer</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 };
 
-export default LongAnswerForm;
+export default SingleChoiceForm;

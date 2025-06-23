@@ -1,8 +1,18 @@
-import { Router } from 'express';
-import { createOptions } from '../controllers/optioncontroller';
+import express from 'express';
+import {
+  createOption,
+  getOptionsByQuestion,
+  getOptionById,
+  updateOption,
+  deleteOption,
+} from '../controllers/optioncontroller';
 
-const router = Router();
+const router = express.Router();
 
-router.post('/:surveyId/questions/:questionId/options', createOptions);
+router.post('/', createOption);
+router.get('/question/:questionId', getOptionsByQuestion);
+router.get('/:id', getOptionById);
+router.put('/:id', updateOption);
+router.delete('/:id', deleteOption);
 
 export default router;

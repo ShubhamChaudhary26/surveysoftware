@@ -114,7 +114,7 @@ const DesignSurvey: React.FC = () => {
             </div>
           </div>
         ) : (
-          <p className="text-gray-500">Select a survey to add questions</p>
+          <p className="text-gray-500"></p>
         )}
         {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
       </div>

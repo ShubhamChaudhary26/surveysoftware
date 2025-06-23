@@ -1,87 +1,148 @@
-// controllers/optioncontroller.ts
-
 import { Request, Response } from 'express';
-import mongoose from 'mongoose';
-import Question from '../models/question';
-import Option from '../models/option';
-import { IOption } from '../models/option';
-import { QuestionTypes } from '../utils/constants';
+import Option from '../models/option'; // Adjusted to capital 'O'
+import Question from '../models/question'; // Adjusted to capital 'Q'
+import ResponseModel from '../models/response'; // Added import for Response model
+import { Types } from 'mongoose';
 
-interface IInputOption {
-  label: string;
-  value: string;
-}
-
-interface OptionBody {
-  input: IInputOption[];
-  min?: number;
-  max?: number;
-}
-
-export const createOptions = async (req: Request, res: Response): Promise<void> => {
+// Create Option
+export const createOption = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { surveyId, questionId } = req.params;
-    const options: OptionBody[] = req.body;
+    const { questionId, input, min, max } = req.body;
 
-    console.log("📦 Bulk Option Body:", JSON.stringify(req.body, null, 2));
-
-    if (!Array.isArray(options) || options.length === 0) {
-      res.status(400).json({ message: 'Body must be a non-empty array of options.' });
+    if (!questionId || !input || !Array.isArray(input) || input.length === 0) {
+      res.status(400).json({ success: false, message: 'Missing or invalid required fields' });
       return;
     }
 
-    const question = await Question.findOne({ _id: questionId, surveyId });
+    if (!Types.ObjectId.isValid(questionId)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    const question = await Question.findById(questionId);
     if (!question) {
-      res.status(404).json({ message: 'Question not found.' });
+      res.status(404).json({ success: false, message: 'Question not found' });
       return;
     }
 
-    if (!QuestionTypes.includes(question.type)) {
-      res.status(400).json({ message: 'Options not allowed for this question type.' });
-      return;
-    }
+    const option = new Option({
+      questionId,
+      input,
+      min: min || 1,
+      max: max || 5,
+    });
 
-    const createdOptions: IOption[] = [];
+    await option.save();
 
-    for (const opt of options) {
-      const { input, min = 1, max = 5 } = opt;
-
-      if (
-        !Array.isArray(input) ||
-        input.length === 0 ||
-        input.some(i => !i.label?.trim() || !i.value?.trim())
-      ) {
-        res.status(400).json({
-          message: 'Each option must have a non-empty input array with valid label and value.',
-        });
-        return;
-      }
-
-      const newOption = new Option({
-        questionId: new mongoose.Types.ObjectId(questionId),
-        input,
-        min,
-        max,
-      });
-
-      await newOption.save(); // validation handled by schema
-      createdOptions.push(newOption);
-      question.options.push(newOption._id);
-    }
-
+    // Update question with new option
+    question.options.push(option._id);
     await question.save();
 
-    res.status(201).json({
-      message: `${createdOptions.length} options created successfully.`,
-      options: createdOptions.map((opt) => ({
-        optionId: opt._id.toString(),
-        input: opt.input,
-        min: opt.min,
-        max: opt.max,
-      })),
-    });
+    res.status(201).json({ success: true, message: 'Option created successfully', option });
   } catch (error: any) {
-    console.error('❌ Error in createOptions:', error.message);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ success: false, message: 'Error creating option', error: error.message });
+  }
+};
+
+// Get All Options (by questionId)
+export const getOptionsByQuestion = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { questionId } = req.params;
+
+    if (!Types.ObjectId.isValid(questionId)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    const options = await Option.find({ questionId }).exec();
+
+    res.status(200).json({ success: true, options });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error fetching options', error: error.message });
+  }
+};
+
+// Get Single Option
+export const getOptionById = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid optionId' });
+      return;
+    }
+
+    const option = await Option.findById(id).exec();
+
+    if (!option) {
+      res.status(404).json({ success: false, message: 'Option not found' });
+      return;
+    }
+
+    res.status(200).json({ success: true, option });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error fetching option', error: error.message });
+  }
+};
+
+// Update Option
+export const updateOption = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { questionId, input, min, max } = req.body;
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid optionId' });
+      return;
+    }
+
+    if (questionId && !Types.ObjectId.isValid(questionId)) {
+      res.status(400).json({ success: false, message: 'Invalid questionId' });
+      return;
+    }
+
+    const option = await Option.findByIdAndUpdate(
+      id,
+      { questionId, input, min, max },
+      { new: true, runValidators: true }
+    ).exec();
+
+    if (!option) {
+      res.status(404).json({ success: false, message: 'Option not found' });
+      return;
+    }
+
+    res.status(200).json({ success: true, message: 'Option updated successfully', option });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error updating option', error: error.message });
+  }
+};
+
+// Delete Option
+export const deleteOption = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid optionId' });
+      return;
+    }
+
+    const option = await Option.findByIdAndDelete(id);
+
+    if (!option) {
+      res.status(404).json({ success: false, message: 'Option not found' });
+      return;
+    }
+
+    // Remove option from question
+    await Question.updateOne({ _id: option.questionId }, { $pull: { options: id } });
+
+    // Delete related responses
+    await ResponseModel.deleteMany({ optionId: id });
+
+    res.status(200).json({ success: true, message: 'Option deleted successfully' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: 'Error deleting option', error: error.message });
   }
 };

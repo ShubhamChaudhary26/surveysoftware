@@ -1,6 +1,7 @@
 // src/constants/questionTypes.ts
 
 export const QuestionTypes = [
+  'Text',
   'MultipleChoiceOne',
   'MultipleChoiceMany',
   'DropdownOne',
