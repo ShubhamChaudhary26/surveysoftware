@@ -1,5 +1,5 @@
-// src/app/component/FAQSection.tsx
-'use client';
+
+"use client";
 
 import { useState } from 'react';
 
@@ -23,42 +23,36 @@ const faqs = [
 ];
 
 export default function FAQSection() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0); // Start with the first one open
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   const toggleFAQ = (index: number) => {
     setOpenIndex(openIndex === index ? null : index);
   };
 
   return (
-    // Reduced vertical padding from py-20 to py-16
-    <section className="bg-[var(--secondary-color)]  py-16 px-4 md:px-8">
+    <section className="bg-[var(--secondary-color)] py-16 px-4 md:px-8 Dark">
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 md:gap-16">
-        {/* Left Column: Heading */}
         <div className="lg:pr-12">
-          {/* Using !text-background instead of 'Dark' class because your :root vars define text-color for 'Dark' directly */}
-          {/* !text-background is more explicit for white text when bg is secondary */}
-          <h2 className="h2 Dark !text-3xl md:!text-5xl lg:!text-6xl font-bold">
+          <h2 className="h2 text-[var(--background-color)]">
             Frequently asked <br /> questions
           </h2>
         </div>
 
-        {/* Right Column: Accordion FAQs */}
         <div>
           <div className="space-y-4">
             {faqs.map((faq, index) => (
-              <div key={index} className="bg-secondary border border-gray-700 rounded-lg overflow-hidden">
+              <div key={index} className="bg-[var(--secondary-color)] border border-dark rounded-lg overflow-hidden">
                 <button
-                  // Adjusted classes for clarity and ensuring text is white on dark background
-                  className="w-full text-left p-6 flex justify-between items-center text-background transition-colors duration-200"
+                  className="w-full text-left p-6 flex justify-between items-center text-[var(--background-color)] transition-colors duration-200 hover:bg-primary hover:text-[var(--secondary-color)]"
                   onClick={() => toggleFAQ(index)}
                   aria-expanded={openIndex === index}
                   aria-controls={`faq-answer-${index}`}
                 >
-                  <span className="font-semibold Dark p2 text-lg">{faq.question}</span>
+                  <span className="font-semibold p2 text-lg">{faq.question}</span>
                   <span>{openIndex === index ? '−' : '+'}</span>
                 </button>
                 {openIndex === index && (
-                  <div id={`faq-answer-${index}`} className="p-6 pt-0 text-background/80 Dark p2 text-base leading-relaxed">
+                  <div id={`faq-answer-${index}`} className="p-6 pt-0 text-[var(--background-color)]/80 p2 text-base leading-relaxed">
                     {faq.answer}
                   </div>
                 )}

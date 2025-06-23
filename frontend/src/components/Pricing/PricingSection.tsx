@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { AwaitedReactNode, JSXElementConstructor, Key, ReactElement, ReactNode, ReactPortal, useState } from 'react';
-import { cn } from './utils'; // optional className helper
+import { useState } from 'react';
+import { cn } from './utils'; // Optional className helper
 
 const pricingData = {
   yearly: [
@@ -31,7 +31,7 @@ const pricingData = {
       title: 'Pro',
       price: '$27',
       description: 'Powerful tools for growing teams.',
-      recommended: true, // Highlighted green in yearly
+      recommended: true, // Highlighted with primary color
       button: 'Buy Pro',
       features: [
         'More design capabilities',
@@ -70,8 +70,8 @@ const pricingData = {
       title: 'Basic',
       price: '$19',
       description: 'Advanced engagement for presenters.',
+      recommended: true, // Highlighted with primary color
       button: 'Buy Basic',
-      recommended: true, // Highlighted green in monthly
       features: [
         'Unlimited participants',
         'Integrate slides into Mentimeter',
@@ -106,26 +106,31 @@ const pricingData = {
   ],
 };
 
-
 export default function PricingSection() {
   const [activeTab, setActiveTab] = useState('individual');
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
 
   return (
-    <section className="py-16 bg-white">
-      <h2 className="text-4xl font-bold text-center mb-6">Plans that get people talking.</h2>
+    <section className="py-16 bg-[var(--background-color)]">
+      <h2 className="h2 text-center">Plans that get people talking.</h2>
 
       {/* Tabs */}
-      <div className="flex justify-start gap-8 border-b ml-10 mx-auto text-sm text-gray-600 font-medium mb-8">
+      <div className="flex justify-start gap-8 border-b ml-10 mx-auto text-sm text-[var(--secondary-text-rgb)] font-medium mb-8">
         <button
           onClick={() => setActiveTab('individual')}
-          className={cn("pb-2", activeTab === 'individual' && 'border-b-2 border-black text-black')}
+          className={cn(
+            'pb-2',
+            activeTab === 'individual' && 'border-b-2 border-[var(--secondary-color)] text-[var(--secondary-color)]'
+          )}
         >
           For individuals or teams
         </button>
         <button
           onClick={() => setActiveTab('students')}
-          className={cn("pb-2", activeTab === 'students' && 'border-b-2 border-black text-black')}
+          className={cn(
+            'pb-2',
+            activeTab === 'students' && 'border-b-2 border-[var(--secondary-color)] text-[var(--secondary-color)]'
+          )}
         >
           For teachers and students
         </button>
@@ -133,14 +138,14 @@ export default function PricingSection() {
 
       {/* Billing Toggle */}
       <div className="flex justify-end mr-20 mb-20 gap-4 text-sm">
-        {['yearly', 'monthly'].map(option => (
+        {['yearly', 'monthly'].map((option) => (
           <button
             key={option}
             className={cn(
-              'px-4 py-1 border rounded-full',
+              'px-4 py-1 border rounded-full border-[var(--border-color)]',
               billingCycle === option
-                ? 'bg-black text-white'
-                : 'bg-gray-100 text-black'
+                ? 'bg-[var(--secondary-color)] text-[var(--background-color)]'
+                : 'bg-[var(--input-bg)] text-[var(--secondary-color)]'
             )}
             onClick={() => setBillingCycle(option as 'yearly' | 'monthly')}
           >
@@ -150,33 +155,39 @@ export default function PricingSection() {
       </div>
 
       {/* Pricing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2  lg:grid-cols-4 gap-6 max-w-7xl mx-auto px-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto px-4">
         {pricingData[billingCycle].map((plan, idx) => (
           <div
             key={idx}
             className={cn(
-              'border rounded-2xl p-6 flex h-[550px] flex-col justify-between shadow-sm',
-              plan.recommended ? 'bg-green-100 border-green-600' : 'bg-white'
+              'border border-[var(--border-color)] rounded-2xl p-6 flex h-[550px] flex-col justify-between shadow-sm bg-card relative',
+              plan.recommended && 'border-[var(--primary-color)] bg-[var(--primary-color)]/10'
             )}
           >
-              <div>
-           {plan.recommended && (
-  <div className="absolute top-0 left-0 w-full rounded-t-lg bg-green-700 text-white text-sm py-1 text-center">
-    ★ Recommended
-  </div>
-)}
-              <h3 className="text-xl font-semibold mb-1">{plan.title}</h3>
-              <p className="text-sm text-gray-600 mt-10 mb-4">{plan.description}</p>
-              <div className="text-2xl font-bold mb-6">{plan.price}<span className="text-sm font-normal"> USD</span></div>
-              <button className="w-full py-2 border border-black rounded-full mt-10 font-medium hover:bg-black hover:text-white transition">
+            {plan.recommended && (
+              <div
+                className="absolute top-0 left-0 w-full rounded-t-lg text-[var(--secondary-color)] text-sm py-1 text-center"
+                style={{ backgroundColor: 'var(--primary-color)' }}
+              >
+                ★ Recommended
+              </div>
+            )}
+            <div>
+              <h3 className="h3">{plan.title}</h3>
+              <p className="p2 text-[var(--secondary-text-rgb)] mt-10">{plan.description}</p>
+              <div className="text-2xl font-bold mb-6">
+                {plan.price}
+                <span className="text-sm font-normal"> USD</span>
+              </div>
+              <button className="b1 w-full mt-10">
                 {plan.button}
               </button>
               <div className="mt-10 text-sm">
                 <h4 className="font-semibold mb-2 mt-5">Includes:</h4>
-                <ul className="space-y-1 text-gray-800">
-                  {plan.features.map((feature: string | number | bigint | boolean | ReactElement<any, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<AwaitedReactNode> | null | undefined, i: Key | null | undefined) => (
+                <ul className="space-y-1 text-[var(--secondary-color)]">
+                  {plan.features.map((feature, i) => (
                     <li key={i} className="flex items-start gap-2">
-                      <span className="text-xl">•</span>
+                      <span className="text-xl icon-default">•</span>
                       <span>{feature}</span>
                     </li>
                   ))}

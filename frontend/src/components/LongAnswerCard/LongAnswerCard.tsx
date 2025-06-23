@@ -1,32 +1,37 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { FaPlus, FaTrash } from "react-icons/fa";
 
 interface InputOption {
   label: string;
   value: string;
+  isSelected: boolean;
+  isVisible: boolean;
+  isRequired: boolean;
 }
 
 interface Option {
-  optionId: string;
+  _id: string;
+  questionId: string;
   input: InputOption[];
   min: number;
   max: number;
-  selected: boolean;
-  isCustom: boolean;
 }
 
 interface Question {
-  questionId: string;
+  _id: string;
+  surveyId: string;
   text: string;
-  type: "open" | "MultipleChoiceOne" | "MultipleChoiceMany";
-  required: boolean;
-  options?: Option[];
-  createdAt?: string;
-  variable?: string;
-  variableReference?: string;
-  variableLabel?: string;
+  type: "MultipleChoiceOne" | "MultipleChoiceMany" | string;
+  IsRequired: boolean;
+  options: string[];
+  createdAt: string;
+}
+
+interface QuestionResponse {
+  success: boolean;
+  questions: Question[];
 }
 
 interface SingleChoiceFormProps {
@@ -38,14 +43,13 @@ interface SingleChoiceFormProps {
 const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestionAdded, onCancel }) => {
   const [text, setText] = useState<string>("");
   const [required, setRequired] = useState<boolean>(false);
-  const [options, setOptions] = useState<InputOption[]>([{ label: "", value: "" }, { label: "", value: "" }]);
-  const [variableReference, setVariableReference] = useState<string>("");
+  const [options, setOptions] = useState<InputOption[]>([
+    { label: "", value: "", isSelected: false, isVisible: true, isRequired: false },
+    { label: "", value: "", isSelected: false, isVisible: true, isRequired: false },
+  ]);
   const [error, setError] = useState<string | undefined>(undefined);
   const [success, setSuccess] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [referenceQuestions, setReferenceQuestions] = useState<Question[]>([]);
-  const [isFetching, setIsFetching] = useState<boolean>(false);
-  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   // Validate options
   const areOptionsValid = () => {
@@ -54,120 +58,9 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
     return valid;
   };
 
-  // Check for circular references
-  const hasCircularReference = (questionId: string, refId: string, questions: Question[]): boolean => {
-    const visited = new Set<string>();
-    let currentId = refId;
-
-    while (currentId) {
-      if (visited.has(currentId)) return true; // Circular reference detected
-      if (currentId === questionId) return true; // Self-reference
-      visited.add(currentId);
-      const question = questions.find((q) => q.questionId === currentId);
-      currentId = question?.variableReference || "";
-    }
-    return false;
-  };
-
-  // Fetch Single Choice questions for variable reference
-  const fetchQuestions = async (retries = 3, delay = 1000) => {
-    if (!surveyId) {
-      setError("Invalid survey ID. Please select a survey first.");
-      console.error("❌ Invalid surveyId:", surveyId);
-      setIsFetching(false);
-      return;
-    }
-
-    setIsFetching(true);
-    for (let attempt = 1; attempt <= retries; attempt++) {
-      try {
-        console.log(`📡 Fetching questions for surveyId: ${surveyId} (Attempt ${attempt})`);
-        const response = await fetch(`http://localhost:5000/api/surveys/${surveyId}/questions`, {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(5000),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.text();
-          console.error("❌ Fetch questions error:", { status: response.status, statusText: response.statusText, errorData });
-          throw new Error(errorData || `HTTP error! Status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        console.log("✅ Fetched questions:", JSON.stringify(data, null, 2));
-        // Filter MultipleChoiceOne questions, sort by createdAt or questionId
-        const singleChoiceQuestions = data
-          .filter((q: Question) => q.type.toLowerCase() === "multiplechoiceone")
-          .sort((a: Question, b: Question) => {
-            if (a.createdAt && b.createdAt) return a.createdAt.localeCompare(b.createdAt);
-            return a.questionId.localeCompare(b.questionId); // Fallback to questionId
-          });
-        console.log("🔍 Filtered and sorted single choice questions:", JSON.stringify(singleChoiceQuestions, null, 2));
-        setReferenceQuestions(singleChoiceQuestions);
-        if (singleChoiceQuestions.length === 0) {
-          setError("No Single Choice questions found. Create one first to use variables.");
-        } else {
-          setError(undefined);
-        }
-        setIsFetching(false);
-        return;
-      } catch (err: any) {
-        console.error(`❌ Fetch questions attempt ${attempt} failed:`, err.message, err.stack);
-        if (attempt === retries) {
-          setError(`Failed to fetch questions after ${retries} attempts: ${err.message}`);
-          setIsFetching(false);
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-    }
-  };
-
-  useEffect(() => {
-    console.log("🔍 Survey ID:", surveyId);
-    if (surveyId) fetchQuestions();
-  }, [surveyId]);
-
-  // Get question number based on index in sorted referenceQuestions
-  const getQuestionNumber = (questionId: string) => {
-    const index = referenceQuestions.findIndex((q) => q.questionId === questionId);
-    return index >= 0 ? index + 1 : null;
-  };
-
-  // Handle Import Variable
-  const handleImportVariable = () => {
-    if (!variableReference) {
-      setError("Please select a Single Choice question first.");
-      return;
-    }
-    const questionNumber = getQuestionNumber(variableReference);
-    if (!questionNumber) {
-      setError("Invalid question selected.");
-      return;
-    }
-    if (hasCircularReference("", variableReference, referenceQuestions)) {
-      setError("Circular reference detected in variable selection.");
-      return;
-    }
-    const variableSyntax = `question${questionNumber}`;
-    if (textAreaRef.current) {
-      const textarea = textAreaRef.current;
-      const startPos = textarea.selectionStart || 0;
-      const endPos = textarea.selectionEnd || 0;
-      const newText = text.slice(0, startPos) + variableSyntax + text.slice(endPos);
-      setText(newText);
-      console.log("📝 Inserted variable syntax:", variableSyntax);
-      setTimeout(() => {
-        textarea.selectionStart = textarea.selectionEnd = startPos + variableSyntax.length;
-        textarea.focus();
-      }, 0);
-    }
-  };
-
   const addOption = () => {
-    setOptions([...options, { label: "", value: "" }]);
-    console.log("➕ Added new option:", JSON.stringify([...options, { label: "", value: "" }], null, 2));
+    setOptions([...options, { label: "", value: "", isSelected: false, isVisible: true, isRequired: false }]);
+    console.log("➕ Added new option:", JSON.stringify([...options, { label: "", value: "", isSelected: false, isVisible: true, isRequired: false }], null, 2));
   };
 
   const removeOption = (index: number) => {
@@ -180,7 +73,8 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
 
   const updateOption = (index: number, field: keyof InputOption, value: string) => {
     const newOptions = [...options];
-    newOptions[index][field] = value;
+    // Type assertion to avoid "Type 'string' is not assignable to type 'never'"
+    (newOptions[index][field] as unknown as string) = value;
     setOptions(newOptions);
     console.log("✏️ Updated option at index", index, "Field:", field, "Value:", value);
   };
@@ -203,30 +97,17 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
       return;
     }
 
-    if ((text.match(/question\d+/g) || text.includes("{variable}")) && !variableReference) {
-      setError("Please select a Single Choice question to reference for the variable.");
-      setIsLoading(false);
-      return;
-    }
-
-    if (variableReference && hasCircularReference("", variableReference, referenceQuestions)) {
-      setError("Circular reference detected in variable selection.");
-      setIsLoading(false);
-      return;
-    }
-
     try {
+      // Create Question
       const questionPayload = {
+        surveyId,
         text,
         type: "MultipleChoiceOne",
-        required,
-        ...(variableReference && { variableReference }),
+        IsRequired: required,
+        options: [],
       };
-      console.log("📤 Sending question to backend:", {
-        surveyId,
-        questionPayload: JSON.stringify(questionPayload, null, 2),
-      });
-      const questionResponse = await fetch(`http://localhost:5000/api/surveys/${surveyId}/questions`, {
+      console.log("📤 Sending question to backend:", JSON.stringify(questionPayload, null, 2));
+      const questionResponse = await fetch(`http://localhost:5000/api/questions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(questionPayload),
@@ -234,61 +115,79 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
       });
 
       if (!questionResponse.ok) {
-        const errorData = await questionResponse.text();
-        console.error("❌ Question response error:", { status: questionResponse.status, statusText: questionResponse.statusText, errorData });
-        throw new Error(errorData || `HTTP error! Status: ${questionResponse.status}`);
+        const errorData = await questionResponse.json();
+        console.error("❌ Question creation error:", JSON.stringify(errorData, null, 2));
+        throw new Error(errorData.message || `HTTP error! Status: ${questionResponse.status}`);
       }
 
-      const question = await questionResponse.json();
+      const questionData = await questionResponse.json();
+      const question = questionData.question;
       console.log("✅ Created question:", JSON.stringify(question, null, 2));
 
-      if (!question.questionId) {
+      if (!question._id) {
         throw new Error("Question ID not returned from backend");
       }
 
+      // Create Options
       const optionsPayload = {
+        questionId: question._id,
         input: options.map((opt) => ({
           label: opt.label.trim(),
           value: opt.value.trim(),
+          isSelected: false,
+          isVisible: true,
+          isRequired: false,
         })),
         min: 1,
         max: 1,
-        selected: false,
-        isCustom: false,
       };
-
-      console.log("📤 Sending options to backend:", {
-        surveyId,
-        questionId: question.questionId,
-        optionsPayload: JSON.stringify(optionsPayload, null, 2),
+      console.log("📤 Sending options to backend:", JSON.stringify(optionsPayload, null, 2));
+      const optionsResponse = await fetch(`http://localhost:5000/api/options`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(optionsPayload),
+        signal: AbortSignal.timeout(5000),
       });
 
-      const optionsResponse = await fetch(
-        `http://localhost:5000/api/surveys/${surveyId}/questions/${question.questionId}/options`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(optionsPayload),
-          signal: AbortSignal.timeout(5000),
-        }
-      );
-
       if (!optionsResponse.ok) {
-        const errorData = await optionsResponse.text();
-        console.error("❌ Options response error:", { status: optionsResponse.status, statusText: optionsResponse.statusText, errorData });
-        throw new Error(errorData || `HTTP error! Status: ${optionsResponse.status}`);
+        const errorData = await optionsResponse.json();
+        console.error("❌ Options creation error:", JSON.stringify(errorData, null, 2));
+        throw new Error(errorData.message || `HTTP error! Status: ${optionsResponse.status}`);
       }
 
-      const createdOptions = await optionsResponse.json();
-      console.log("✅ Created options:", JSON.stringify(createdOptions, null, 2));
+      const createdOption = await optionsResponse.json();
+      console.log("✅ Created options:", JSON.stringify(createdOption, null, 2));
+
+      // Update Question with Option ID
+      const updateQuestionResponse = await fetch(`http://localhost:5000/api/questions/${question._id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          surveyId,
+          text,
+          type: "MultipleChoiceOne",
+          IsRequired: required,
+          options: [createdOption.option._id],
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!updateQuestionResponse.ok) {
+        const errorData = await updateQuestionResponse.json();
+        console.error("❌ Question update error:", JSON.stringify(errorData, null, 2));
+        throw new Error(errorData.message || `HTTP error! Status: ${updateQuestionResponse.status}`);
+      }
+
+      console.log("✅ Updated question with options");
 
       setSuccess("Single Choice question added successfully!");
       setText("");
       setRequired(false);
-      setOptions([{ label: "", value: "" }, { label: "", value: "" }]);
-      setVariableReference("");
+      setOptions([
+        { label: "", value: "", isSelected: false, isVisible: true, isRequired: false },
+        { label: "", value: "", isSelected: false, isVisible: true, isRequired: false },
+      ]);
       onQuestionAdded?.();
-      setTimeout(() => fetchQuestions(), 500); // Delay to ensure backend sync
     } catch (err: any) {
       setError(err.message || "Failed to add question/options");
       console.error("❌ Submit error:", err.message, err.stack);
@@ -301,7 +200,7 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
     <div className="bg-white shadow-lg rounded-lg p-6 max-w-lg w-full">
       <h3 className="text-xl font-bold text-[var(--primary-color)] mb-4">Add Single Choice Question</h3>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="relative">
+        <div>
           <label htmlFor="questionText" className="block text-sm font-medium text-gray-700">
             Question Text
           </label>
@@ -309,41 +208,12 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
             id="questionText"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            ref={textAreaRef}
             required
             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
-            placeholder="e.g., How was your satisfaction with question1?"
+            placeholder="e.g., What is your favorite color?"
             rows={3}
             disabled={isLoading}
           />
-          <button
-            type="button"
-            onClick={handleImportVariable}
-            className="absolute bottom-2 right-2 bg-blue-100 text-blue-600 px-3 py-1 rounded-md hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] text-sm"
-            disabled={isLoading || variableReference === ""}
-          >
-            Import Variable
-          </button>
-        </div>
-
-        <div>
-          <label htmlFor="variableReference" className="block text-sm font-medium text-gray-700">
-            Reference Previous Single Choice Question (Optional for variable)
-          </label>
-          <select
-            id="variableReference"
-            value={variableReference}
-            onChange={(e) => setVariableReference(e.target.value)}
-            className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[var(--primary-color)] focus:border-[var(--primary-color)] sm:text-sm"
-            disabled={isLoading || isFetching || referenceQuestions.length === 0}
-          >
-            <option value="">Select a question</option>
-            {referenceQuestions.map((q, index) => (
-              <option key={q.questionId} value={q.questionId}>
-                Question {index + 1}: {q.text}
-              </option>
-            ))}
-          </select>
         </div>
 
         <div>
@@ -408,11 +278,9 @@ const SingleChoiceForm: React.FC<SingleChoiceFormProps> = ({ surveyId, onQuestio
         <div className="flex space-x-4">
           <button
             type="submit"
-            disabled={isLoading || !text.trim() || !areOptionsValid() || ((text.match(/question\d+/g) || text.includes("{variable}")) && variableReference === "")}
+            disabled={isLoading || !text.trim() || !areOptionsValid()}
             className={`flex-1 bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] focus:ring-opacity-50 ${
-              isLoading || !text.trim() || !areOptionsValid() || ((text.match(/question\d+/g) || text.includes("{variable}")) && variableReference === "")
-                ? "opacity-50 cursor-not-allowed"
-                : ""
+              isLoading || !text.trim() || !areOptionsValid() ? "opacity-50 cursor-not-allowed" : ""
             }`}
           >
             {isLoading ? "Adding..." : "Add Question"}

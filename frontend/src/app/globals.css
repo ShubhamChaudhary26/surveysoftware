@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 🌐 Global CSS Variables */
 :root {
   --primary-color: #FFD500;              /* 🌟 Bright Yellow (Main Accent Color) */
   --secondary-color: #000000;            /* 🖤 Pure Black (Text/Buttons) */
@@ -23,21 +22,6 @@
 }
 
 
-/* 🌑 Dark Mode Variables */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --secondary-text-rgb: 156, 163, 175;
-    --background-card: 55, 65, 81;
-    --background-sidebar: 31, 41, 55;
-    --primary-blue: 59, 130, 246;
-    --primary-blue-hover: 37, 99, 235;
-    --edit-icon-hover: 59, 130, 246;
-    --delete-icon-hover: 239, 68, 68;
-    --icon-color: 156, 163, 175;
-    --border-color: 55, 65, 81;
-  }
-}
 
 /* 🌀 Animations */
 @keyframes scroll {
@@ -133,7 +117,7 @@
   /* Buttons */
   .b1 {
   @apply text-secondary py-3 font-bold rounded-md transition-colors;
-  background-color: var(--primary-color); /* ✅ this is correct */
+  background-color: var(--primary-color);
   color: var(--secondary-color);
 }
 

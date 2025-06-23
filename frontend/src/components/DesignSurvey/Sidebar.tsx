@@ -29,7 +29,7 @@ const Sidebar: React.FC = () => {
     const fetchSurveys = async () => {
       try {
         console.log("Fetching surveys...");
-        const response = await fetch("http://localhost:5000/api/surveys", {
+        const response = await fetch("http://localhost:5000/api/surveys/", {
           method: "GET",
           headers: { "Content-Type": "application/json" },
         });
@@ -39,7 +39,7 @@ const Sidebar: React.FC = () => {
         const data = await response.json();
         console.log("Fetched surveys:", data);
         if (isMounted) {
-          setSurveys(data);
+          setSurveys(data.surveys);
           setError(null);
           if (searchParams.get("newSurvey")) {
             router.replace("/designsurvey");

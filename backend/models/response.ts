@@ -24,7 +24,7 @@ const responseSchema = new Schema(
       trim: true,
     },
     answerText: {
-      type: String,
+      type: [String],
       default: null,
     },
   },
