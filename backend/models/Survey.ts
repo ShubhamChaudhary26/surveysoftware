@@ -6,7 +6,7 @@ const surveySchema = new Schema<ISurvey>(
     name: { type: String, required: true },
     description: { type: String },
     questions: [{ type: Schema.Types.ObjectId, ref: 'Question' }],
-    isPublished: { type: Boolean, default: false },
+    // isPublished: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

@@ -6,7 +6,7 @@ import { Types } from 'mongoose';
 // Create Survey
 export const createSurvey = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, description, isPublished } = req.body;
+    const { name, description } = req.body;
 
     if (!name) {
       res.status(400).json({ success: false, message: 'Name is required' });
@@ -16,7 +16,7 @@ export const createSurvey = async (req: Request, res: Response): Promise<void> =
     const survey = new Survey({
       name,
       description,
-      isPublished: isPublished || false,
+      // isPublished: isPublished || false,
       questions: [],
     });
 

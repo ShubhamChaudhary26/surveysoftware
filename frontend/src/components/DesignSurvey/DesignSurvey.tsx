@@ -5,29 +5,60 @@ import Sidebar from "./Sidebar";
 import LongAnswerForm from "../LongAnswerCard/LongAnswerCard";
 import MultiChoiseAnswer from "../MultiChoiseAnswer/MultiChoiseAnswer";
 import StarRating from "../StarRating/StarRating";
+import QuestionPanel from "../QuestionPanel/QuestionPanel";
 
-interface Question {
+// Define interfaces to match backend response
+interface InputOption {
+  label: string;
+  value: string;
+  isSelected: boolean;
+  isVisible: boolean;
+  isRequired: boolean;
+}
+
+interface BackendOption {
+  _id: string;
   questionId: string;
+  input: InputOption[];
+  min: number;
+  max: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BackendQuestion {
+  _id: string;
+  surveyId: string;
   text: string;
   type: string;
-  required: boolean;
-  options: { optionId: string; input: { label: string; value: string }[] }[];
+  IsRequired: boolean;
+  options: BackendOption[];
+  createdAt: string;
+}
+
+interface QuestionResponse {
+  success: boolean;
+  questions: BackendQuestion[];
 }
 
 const DesignSurvey: React.FC = () => {
   const [selectedSurveyId, setSelectedSurveyId] = useState<string | null>(null);
   const [activeComponent, setActiveComponent] = useState<string | null>(null);
-  const [questions, setQuestions] = useState<Question[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Fetch questions when surveyId changes
+  // Fetch questions when surveyId changes (optional, if needed for QuestionPanel)
   const fetchQuestions = async () => {
-    if (!selectedSurveyId) return;
+    if (!selectedSurveyId) {
+      console.log("No surveyId selected.");
+      return;
+    }
 
+    setIsLoading(true);
     try {
       console.log(`Fetching questions for survey ${selectedSurveyId}`);
       const response = await fetch(
-        `http://localhost:5000/api/surveys/${selectedSurveyId}/questions`,
+        `http://localhost:5000/api/questions/survey/${selectedSurveyId}`,
         {
           method: "GET",
           headers: { "Content-Type": "application/json" },
@@ -36,12 +67,14 @@ const DesignSurvey: React.FC = () => {
       if (!response.ok) {
         throw new Error(`HTTP error! Status: ${response.status}`);
       }
-      const data = await response.json();
-      console.log("Fetched questions:", data);
-      setQuestions(data);
+      const data: QuestionResponse = await response.json();
+      console.log("Fetched questions:", JSON.stringify(data, null, 2));
+      setError(null);
     } catch (err: any) {
-      setError("Failed to fetch questions");
+      setError(`Failed to fetch questions: ${err.message}`);
       console.error("Fetch error:", err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -54,69 +87,47 @@ const DesignSurvey: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen mt-20">
       <Sidebar
         onSurveySelect={setSelectedSurveyId}
         onComponentSelect={setActiveComponent}
       />
-      <div className="flex-1 p-6">
-        {selectedSurveyId ? (
-          <div className="space-y-6">
-            {/* Render selected form */}
-            <div>
-              {activeComponent === "LongAnswer" && (
-                <LongAnswerForm
-                  surveyId={selectedSurveyId}
-                  onQuestionAdded={handleQuestionAdded}
-                />
-              )}
-              {activeComponent === "MultiChoice" && (
-                <MultiChoiseAnswer
-                  surveyId={selectedSurveyId}
-                  onQuestionAdded={handleQuestionAdded}
-                />
-              )}
-              
+      <div className="flex-1 flex">
+        {/* Left side: Question forms */}
+        <div className="flex-1 p-6">
+          {selectedSurveyId ? (
+            <div className="space-y-6">
+              {/* Render selected form */}
+              <div>
+                {activeComponent === "LongAnswer" && (
+                  <LongAnswerForm
+                    surveyId={selectedSurveyId}
+                    onQuestionAdded={handleQuestionAdded}
+                  />
+                )}
+                {activeComponent === "MultiChoice" && (
+                  <MultiChoiseAnswer
+                    surveyId={selectedSurveyId}
+                    onQuestionAdded={handleQuestionAdded}
+                  />
+                )}
+                {/* {activeComponent === "StarRating" && (
+                  <StarRating
+                    surveyId={selectedSurveyId}
+                    onQuestionAdded={handleQuestionAdded}
+                  />
+                )} */}
+              </div>
             </div>
-            {/* Display added questions */}
-            <div>
-              <h2 className="text-xl font-bold text-[var(--primary-color)] mb-4">
-                Added Questions
-              </h2>
-              {questions.length > 0 ? (
-                <ul className="space-y-4">
-                  {questions.map((question) => (
-                    <li
-                      key={question.questionId}
-                      className="bg-gray-100 p-4 rounded-md"
-                    >
-                      <p className="font-medium">{question.text}</p>
-                      <p className="text-sm text-gray-500">
-                        Type: {question.type} {question.required && "(Required)"}
-                      </p>
-                      {question.options.length > 0 && (
-                        <ul className="ml-4 mt-2 text-sm text-gray-600 list-disc">
-                          {question.options.flatMap((opt) =>
-                            opt.input.map((i) => (
-                              <li key={`${opt.optionId}-${i.value}`}>
-                                {i.label}
-                              </li>
-                            ))
-                          )}
-                        </ul>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-gray-500">No questions added yet</p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <p className="text-gray-500"></p>
+          ) : (
+            <p className="text-gray-500">Please select a survey</p>
+          )}
+          {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
+        </div>
+        {/* Right side: QuestionPanel */}
+        {selectedSurveyId && (
+          <QuestionPanel surveyId={selectedSurveyId} />
         )}
-        {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
       </div>
     </div>
   );
