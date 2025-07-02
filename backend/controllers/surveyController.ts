@@ -1,117 +1,74 @@
-import { Request, Response } from 'express';
-import Survey from '../models/survey'; // Note: Capital 'S' in Survey
-import Question from '../models/question'; // Add this import
-import { Types } from 'mongoose';
+import { Request, Response } from "express";
+import Survey from "../models/survey";
+import { Survey as SurveyType } from "../interfaces/ISurvey";
 
-// Create Survey
 export const createSurvey = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, description } = req.body;
-
-    if (!name) {
-      res.status(400).json({ success: false, message: 'Name is required' });
+    const surveyData: SurveyType = req.body;
+    console.log("Received survey data:", JSON.stringify(surveyData, null, 2));
+    if (!surveyData.surveyId || !surveyData.title || !surveyData.description) {
+      res.status(400).json({ error: "Missing required fields: surveyId, title, or description" });
       return;
     }
-
-    const survey = new Survey({
-      name,
-      description,
-      // isPublished: isPublished || false,
-      questions: [],
-    });
-
+    if (!surveyData.questions || !Array.isArray(surveyData.questions)) {
+      res.status(400).json({ error: "Questions must be a non-empty array or empty array" });
+      return;
+    }
+    for (const q of surveyData.questions) {
+      if (!q.name || !q.title || !q.type) {
+        res.status(400).json({ error: `Invalid question: ${q.name || "unnamed"} - name, title, and type are required` });
+        return;
+      }
+    }
+    const survey = new Survey(surveyData);
     await survey.save();
-    res.status(201).json({ success: true, message: 'Survey created successfully', survey });
+    res.status(201).json({ message: "Survey created", survey });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Error creating survey', error: error.message });
-  }
-};
-
-// Get All Surveys
-export const getAllSurveys = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const surveys = await Survey.find().populate('questions').exec();
-    res.status(200).json({ success: true, surveys });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Error fetching surveys', error: error.message });
-  }
-};
-
-// Get Single Survey
-export const getSurveyById = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (!Types.ObjectId.isValid(id)) {
-      res.status(400).json({ success: false, message: 'Invalid surveyId' });
-      return;
+    console.error("Error creating survey:", error);
+    if (error.code === 11000) {
+      res.status(400).json({ error: "Failed to create survey", details: "Duplicate surveyId" });
+    } else if (error.name === "ValidationError") {
+      res.status(400).json({ error: "Failed to create survey", details: error.message });
+    } else {
+      res.status(500).json({ error: "Failed to create survey", details: error.message });
     }
-
-    const survey = await Survey.findById(id).populate('questions').exec();
-
-    if (!survey) {
-      res.status(404).json({ success: false, message: 'Survey not found' });
-      return;
-    }
-
-    res.status(200).json({ success: true, survey });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Error fetching survey', error: error.message });
   }
 };
 
-// Update Survey
 export const updateSurvey = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-    const { name, description, isPublished, questions } = req.body;
-
-    if (!Types.ObjectId.isValid(id)) {
-      res.status(400).json({ success: false, message: 'Invalid surveyId' });
+    const { title, description, questions } = req.body;
+    console.log("Received update data for surveyId:", req.params.id, JSON.stringify(req.body, null, 2));
+    if (!title || !description || !questions || !Array.isArray(questions)) {
+      res.status(400).json({ error: "Missing required fields: title, description, or questions" });
       return;
     }
-
-    const survey = await Survey.findByIdAndUpdate(
-      id,
-      { name, description, isPublished, questions },
-      { new: true, runValidators: true }
-    )
-      .populate('questions')
-      .exec();
-
+    const survey = await Survey.findOneAndUpdate(
+      { surveyId: req.params.id },
+      { title, description, questions, updatedAt: new Date() },
+      { new: true }
+    );
     if (!survey) {
-      res.status(404).json({ success: false, message: 'Survey not found' });
+      res.status(404).json({ error: "Survey not found" });
       return;
     }
-
-    res.status(200).json({ success: true, message: 'Survey updated successfully', survey });
+    res.json({ message: "Survey updated", survey });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Error updating survey', error: error.message });
+    console.error("Error updating survey:", error);
+    res.status(500).json({ error: "Failed to update survey", details: error.message });
   }
 };
 
-// Delete Survey
-export const deleteSurvey = async (req: Request, res: Response): Promise<void> => {
+export const getSurvey = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-
-    if (!Types.ObjectId.isValid(id)) {
-      res.status(400).json({ success: false, message: 'Invalid surveyId' });
-      return;
-    }
-
-    const survey = await Survey.findByIdAndDelete(id);
-
+    const survey = await Survey.findOne({ surveyId: req.params.id });
     if (!survey) {
-      res.status(404).json({ success: false, message: 'Survey not found' });
+      res.status(404).json({ error: "Survey not found" });
       return;
     }
-
-    // Delete related questions
-    await Question.deleteMany({ surveyId: id });
-
-    res.status(200).json({ success: true, message: 'Survey deleted successfully' });
+    res.json(survey);
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Error deleting survey', error: error.message });
+    console.error("Error fetching survey:", error);
+    res.status(500).json({ error: "Failed to fetch survey", details: error.message });
   }
 };

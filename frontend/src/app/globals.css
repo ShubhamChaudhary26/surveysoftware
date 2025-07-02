@@ -2,6 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
+
 :root {
   --primary-color: #FFD500;              /* 🌟 Bright Yellow (Main Accent Color) */
   --secondary-color: #000000;            /* 🖤 Pure Black (Text/Buttons) */

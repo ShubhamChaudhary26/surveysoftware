@@ -4,9 +4,10 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FaSpinner } from "react-icons/fa";
 import axios from "axios";
+import { v4 as uuidv4 } from "uuid";
 
 const CreateSurvey: React.FC = () => {
-  const [name, setName] = useState<string>("");
+  const [title, setTitle] = useState<string>("");
   const [description, setDescription] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -18,26 +19,31 @@ const CreateSurvey: React.FC = () => {
     setError(null);
     setSuccess(null);
 
-    if (!name.trim()) {
-      setError("Survey name is required");
+    if (!title.trim()) {
+      setError("Survey title is required");
       return;
     }
 
+    const surveyId = uuidv4();
     setIsLoading(true);
     try {
-      console.log("Creating survey:", { name, description });
+      console.log("Creating survey:", { surveyId, title, description });
       const response = await axios.post("http://localhost:5000/api/surveys", {
-        name,
+        surveyId,
+        title,
         description: description.trim() || undefined,
+        questions: [],
       });
 
       console.log("Survey created:", response.data);
       setSuccess("Survey created successfully!");
-      setName("");
+      setTitle("");
       setDescription("");
-      setTimeout(() => router.push("/designsurvey"), 1500);
+      setTimeout(() => {
+        router.push(`/surveycreator?surveyId=${surveyId}&title=${encodeURIComponent(title)}&description=${encodeURIComponent(description)}`);
+      }, 1500);
     } catch (err: any) {
-      const errorMessage = err.response?.data?.message || err.message || "Failed to create survey";
+      const errorMessage = err.response?.data?.message || err.response?.data?.details || err.message || "Failed to create survey";
       setError(errorMessage);
       console.error("Error creating survey:", err);
     } finally {
@@ -53,16 +59,16 @@ const CreateSurvey: React.FC = () => {
         </h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
-              Survey Name
+            <label htmlFor="title" className="block text-sm font-medium text-gray-700">
+              Survey Title
             </label>
             <input
               type="text"
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
-              placeholder="Enter survey name"
+              placeholder="Enter survey title"
               disabled={isLoading}
             />
           </div>
