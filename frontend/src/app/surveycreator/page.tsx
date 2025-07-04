@@ -17,18 +17,8 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-gray-100 p-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700">Survey ID</label>
-          <input
-            type="text"
-            value={surveyId}
-            onChange={(e) => setSurveyId(e.target.value.trim() || uuidv4())}
-            className="w-full p-2 border rounded"
-            placeholder="Enter survey ID or leave blank for random ID"
-          />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="max-w-5xl ">
+        <div>
           <SurveyCreator surveyId={surveyId} />
           <SurveyRenderer surveyId={surveyId} />
         </div>

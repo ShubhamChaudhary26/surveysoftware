@@ -1,20 +1,28 @@
+
 export interface Question {
-  type: string;
+  type: "radiogroup" | "checkbox" | "text" | "textarea" | "matrix" | "ranking" | "constantSum" | "dragDrop" | "html" | "file";
   name: string;
   title: string;
   required?: boolean;
   choices?: string[];
   goTo?: { [key: string]: string };
-  visibleIf?: { question: string; value: string | number | boolean; operator: string };
+  visibleIf?: { question: string; value: string; operator: "equals" | "notEquals" | "contains" | "valueExists" };
   rows?: string[];
   columns?: string[];
   columnsFrom?: string;
-  choicesPerCell?: string[];
+  rowsFrom?: string;
+  cellType?: "radio" | "checkbox";
+  carryForwardChoicesFrom?: string;
   rankingOptions?: string[];
   constantSumItems?: string[];
   constantSumTotal?: number;
   draggableItems?: string[];
   dropTargets?: string[];
+  hasNone?: boolean;
+  hasOther?: boolean;
+  // File upload specific properties
+  accept?: string; // e.g., "image/jpeg,image/png,video/mp4"
+  maxSize?: number; // in bytes, e.g., 20MB = 20 * 1024 * 1024
 }
 
 export interface Survey {
@@ -24,121 +32,127 @@ export interface Survey {
   questions: Question[];
 }
 
-export function resolveVariables(text: string, answers: Record<string, any>): string {
-  return text.replace(/\{\{([^{}]+)\}\}/g, (_, key) => {
-    const value = answers[key.trim()];
-    if (Array.isArray(value)) {
-      return value.join(", ");
+export const resolveVariables = (text: string, answers: { [key: string]: any }): string => {
+  return text.replace(/\{([^}]+)\}/g, (_, variable) => {
+    const [qName, choice] = variable.split(":");
+    const answer = answers[qName];
+    if (!answer) return "N/A";
+    if (choice) {
+      if (Array.isArray(answer)) {
+        return answer.some((a: any) => a?.value === choice || a?.otherText === choice) ? choice : "N/A";
+      }
+      return answer?.value === choice || answer?.otherText === choice ? choice : "N/A";
     }
-    return value ? String(value) : "";
+    if (Array.isArray(answer)) {
+      return answer.map((a: any) => a?.otherText || a?.value || "None").join(", ");
+    }
+    return answer?.otherText || answer?.value || answer || "N/A";
   });
-}
+};
 
-export function getDynamicChoices(question: Question, answers: Record<string, any>): (string | { value: string; label: string })[] {
-  if (question.columnsFrom && question.type === "matrix") {
-    const dynamicChoices = answers[question.columnsFrom];
-    if (Array.isArray(dynamicChoices)) {
-      return dynamicChoices;
-    }
+export const getDynamicChoices = (question: Question, answers: { [key: string]: any }): string[] => {
+  const refQuestionName = question.carryForwardChoicesFrom || question.columnsFrom || question.rowsFrom;
+  if (!refQuestionName) return question.choices || question.columns || question.rows || [];
+  const refAnswer = answers[refQuestionName];
+  if (!refAnswer) return [];
+  if (Array.isArray(refAnswer)) {
+    return refAnswer.map((a: any) => a?.otherText || a?.value).filter(Boolean);
   }
-  return question.choices?.map((choice) =>
-    typeof choice === "string" ? { value: choice, label: choice } : choice
-  ) || [];
-}
+  return [refAnswer?.otherText || refAnswer?.value].filter(Boolean);
+};
 
-export function isValidAnswer(question: Question, answer: any): boolean {
+export const isValidAnswer = (question: Question, answer: any): boolean => {
   if (!question.required) return true;
 
-  switch (question.type) {
-    case "radiogroup":
-    case "MultipleChoiceOne":
-      return !!answer && (typeof answer === "string" || (Array.isArray(answer) && answer.length > 0));
-    case "checkbox":
-      return Array.isArray(answer) && answer.length > 0;
-    case "text":
-    case "textarea":
-    case "LongAnswer":
-      return !!answer && String(answer).trim().length > 0;
-    case "matrix":
-      const columns = question.columnsFrom ? answer[question.columnsFrom] || [] : question.columns || ["Rating"];
-      return (
-        question.rows?.every((row) =>
-          columns.every((col: string) => !!answer?.[row]?.[col] && String(answer[row][col]).trim().length > 0)
-        ) || false
-      );
-    case "ranking":
-      return Array.isArray(answer) && answer.length === (question.rankingOptions?.length || 0);
-    case "constantSum":
-      const total = (answer || []).reduce((sum: number, val: string) => sum + (parseInt(val) || 0), 0);
-      return total === (question.constantSumTotal || 100);
-    case "dragDrop":
-      return (
-        question.draggableItems?.every((item) =>
-          Object.values(answer || {}).flat().includes(item)
-        ) || false
-      );
-    default:
-      return true;
+  if (question.type === "checkbox") {
+    return Array.isArray(answer) && answer.length > 0 && (!answer.some((a: any) => a?.value === "Other") || answer.some((a: any) => a?.otherText?.trim()));
   }
-}
+  if (question.type === "radiogroup") {
+    return !!answer?.value && (answer?.value !== "Other" || answer?.otherText?.trim());
+  }
+  if (question.type === "text" || question.type === "textarea") {
+    return typeof answer === "string" && answer.trim().length > 0;
+  }
+  if (question.type === "matrix") {
+    if (!answer) return false;
+    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix", rows: undefined }, answer) : question.rows || [];
+    if (question.cellType === "checkbox") {
+      return rows.every((row) =>
+        question.columns?.some((col) => Array.isArray(answer[`${question.name}-${row}-${col}`]) && answer[`${question.name}-${row}-${col}`].length > 0)
+      );
+    }
+    return rows.every((row) => !!answer[`${question.name}-${row}`]);
+  }
+  if (question.type === "ranking") {
+    return (
+      !!answer &&
+      Object.keys(answer).length === question.rankingOptions?.length &&
+      Object.values(answer).every((rank: any) => typeof rank === "number" && rank >= 1)
+    );
+  }
+  if (question.type === "constantSum") {
+    return (
+      !!answer &&
+      Object.keys(answer).length === question.constantSumItems?.length &&
+      Object.values(answer).every((val: any) => typeof val === "number" && val >= 0) &&
+      Object.values(answer).reduce((sum: number, val: any) => sum + val, 0) === question.constantSumTotal
+    );
+  }
+  if (question.type === "dragDrop") {
+    return Array.isArray(answer) && answer.length > 0;
+  }
+  if (question.type === "file") {
+    return (
+      !!answer &&
+      typeof answer === "string" &&
+      answer.length > 0 &&
+      answer.startsWith("data:") &&
+      (answer.startsWith("data:image/jpeg") || answer.startsWith("data:image/png") || answer.startsWith("data:video/mp4"))
+    );
+  }
+  return !!answer;
+};
 
-export function shouldShowQuestion(
+export const shouldShowQuestion = (
   question: Question,
-  answers: Record<string, any>,
-  questions: Question[],
+  answers: { [key: string]: any },
+  allQuestions: Question[],
   currentIndex: number
-): boolean {
-  if (!question.visibleIf || (!question.visibleIf.question && !question.visibleIf.value)) {
-    return true;
-  }
+): boolean => {
+  if (!question.visibleIf) return true;
 
-  const { question: refQuestion, value, operator } = question.visibleIf;
+  const { question: refQuestion, value: refValue, operator } = question.visibleIf;
   const refAnswer = answers[refQuestion];
+
   if (!refAnswer) return false;
 
-  switch (operator) {
-    case "equals":
-      return Array.isArray(value)
-        ? value.some((val) => refAnswer.includes(val) || refAnswer === val)
-        : refAnswer === value || (Array.isArray(refAnswer) && refAnswer.includes(value));
-    case "notEquals":
-      return Array.isArray(value)
-        ? !value.some((val) => refAnswer.includes(val) || refAnswer === val)
-        : refAnswer !== value && !refAnswer.includes(value);
-    case "contains":
-      return Array.isArray(refAnswer) && Array.isArray(value)
-        ? value.every((val) => refAnswer.includes(val))
-        : Array.isArray(refAnswer) && refAnswer.includes(value);
-    case "valueExists":
-      return !!refAnswer && (Array.isArray(refAnswer) ? refAnswer.length > 0 : true);
-    default:
-      return false;
-  }
-}
+  const refQuestionObj = allQuestions.find((q) => q.name === refQuestion);
+  if (!refQuestionObj) return false;
 
-export function getNextQuestion(
-  currentQuestion: Question,
-  answers: Record<string, any>,
-  questions: Question[],
-  currentIndex: number
-): number {
-  if (currentQuestion.goTo && answers[currentQuestion.name]) {
-    const answer = String(answers[currentQuestion.name]).trim();
-    const targetQuestionName = currentQuestion.goTo[answer] || currentQuestion.goTo[answer.toLowerCase()];
-    if (targetQuestionName) {
-      const targetIndex = questions.findIndex((q) => q.name === targetQuestionName);
-      if (targetIndex >= 0 && shouldShowQuestion(questions[targetIndex], answers, questions, targetIndex)) {
-        return targetIndex;
-      }
+  let answerValue: string | undefined;
+  if (refQuestionObj.type === "radiogroup") {
+    answerValue = refAnswer?.value === "Other" ? refAnswer?.otherText : refAnswer?.value;
+  } else if (refQuestionObj.type === "checkbox") {
+    if (Array.isArray(refAnswer)) {
+      answerValue = refAnswer.some((a: any) => a?.value === "Other") ? refAnswer.find((a: any) => a?.value === "Other")?.otherText : refAnswer[0]?.value;
     }
+  } else {
+    answerValue = refAnswer;
   }
 
-  let nextIndex = currentIndex + 1;
-  while (nextIndex < questions.length) {
-    if (shouldShowQuestion(questions[nextIndex], answers, questions, nextIndex)) {
-      return nextIndex;
-    }
-    nextIndex++;
+  if (operator === "valueExists") {
+    return !!answerValue;
   }
-  return questions.length;
-}
+  if (!answerValue) return false;
+
+  if (operator === "equals") {
+    return answerValue === refValue;
+  }
+  if (operator === "notEquals") {
+    return answerValue !== refValue;
+  }
+  if (operator === "contains" && Array.isArray(refAnswer)) {
+    return refAnswer.some((a: any) => (a?.value === "Other" ? a?.otherText : a?.value) === refValue);
+  }
+  return false;
+};
