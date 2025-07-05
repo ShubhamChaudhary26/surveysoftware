@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import surveyRoutes from './routes/surveyRoutes';
+import responsesRoute from './routes/responseRoutes';
 
 dotenv.config({ path: './.env' });
 
@@ -28,6 +29,7 @@ mongoose.connect(process.env.MONGO_URI)
   });
 
 app.use('/api/surveys', surveyRoutes);
+app.use('/api/responses', responsesRoute);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

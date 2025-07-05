@@ -1,4 +1,3 @@
-
 export interface Question {
   type: "radiogroup" | "checkbox" | "text" | "textarea" | "matrix" | "ranking" | "constantSum" | "dragDrop" | "html" | "file";
   name: string;
@@ -20,9 +19,8 @@ export interface Question {
   dropTargets?: string[];
   hasNone?: boolean;
   hasOther?: boolean;
-  // File upload specific properties
-  accept?: string; // e.g., "image/jpeg,image/png,video/mp4"
-  maxSize?: number; // in bytes, e.g., 20MB = 20 * 1024 * 1024
+  accept?: string;
+  maxSize?: number;
 }
 
 export interface Survey {
@@ -61,56 +59,58 @@ export const getDynamicChoices = (question: Question, answers: { [key: string]: 
   return [refAnswer?.otherText || refAnswer?.value].filter(Boolean);
 };
 
-export const isValidAnswer = (question: Question, answer: any): boolean => {
+export const isValidAnswer = (question: Question, answers: { [key: string]: any }): boolean => {
   if (!question.required) return true;
 
+  const answer = answers[question.name];
+
   if (question.type === "checkbox") {
-    return Array.isArray(answer) && answer.length > 0 && (!answer.some((a: any) => a?.value === "Other") || answer.some((a: any) => a?.otherText?.trim()));
+    return Array.isArray(answer?.value) && answer.value.length > 0 && (!answer.value.some((a: any) => a?.value === "Other") || answer.value.some((a: any) => a?.otherText?.trim()));
   }
   if (question.type === "radiogroup") {
     return !!answer?.value && (answer?.value !== "Other" || answer?.otherText?.trim());
   }
   if (question.type === "text" || question.type === "textarea") {
-    return typeof answer === "string" && answer.trim().length > 0;
+    return typeof answer?.value === "string" && answer.value.trim().length > 0;
   }
   if (question.type === "matrix") {
     if (!answer) return false;
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix", rows: undefined }, answer) : question.rows || [];
+    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix", rows: undefined }, answers) : question.rows || [];
     if (question.cellType === "checkbox") {
       return rows.every((row) =>
-        question.columns?.some((col) => Array.isArray(answer[`${question.name}-${row}-${col}`]) && answer[`${question.name}-${row}-${col}`].length > 0)
+        question.columns?.some((col) => Array.isArray(answers[`${question.name}-${row}-${col}`]?.value) && answers[`${question.name}-${row}-${col}`].value.length > 0)
       );
     }
-    return rows.every((row) => !!answer[`${question.name}-${row}`]);
+    return rows.every((row) => !!answers[`${question.name}-${row}`]?.value);
   }
   if (question.type === "ranking") {
     return (
-      !!answer &&
-      Object.keys(answer).length === question.rankingOptions?.length &&
-      Object.values(answer).every((rank: any) => typeof rank === "number" && rank >= 1)
+      !!answer?.value &&
+      Object.keys(answer.value).length === question.rankingOptions?.length &&
+      Object.values(answer.value).every((rank: any) => typeof rank === "number" && rank >= 1)
     );
   }
   if (question.type === "constantSum") {
     return (
-      !!answer &&
-      Object.keys(answer).length === question.constantSumItems?.length &&
-      Object.values(answer).every((val: any) => typeof val === "number" && val >= 0) &&
-      Object.values(answer).reduce((sum: number, val: any) => sum + val, 0) === question.constantSumTotal
+      !!answer?.value &&
+      Object.keys(answer.value).length === question.constantSumItems?.length &&
+      Object.values(answer.value).every((val: any) => typeof val === "number" && val >= 0) &&
+      Object.values(answer.value).reduce((sum: number, val: any) => sum + val, 0) === question.constantSumTotal
     );
   }
   if (question.type === "dragDrop") {
-    return Array.isArray(answer) && answer.length > 0;
+    return typeof answer?.value === "string" && answer.value.trim().length > 0;
   }
   if (question.type === "file") {
     return (
-      !!answer &&
-      typeof answer === "string" &&
-      answer.length > 0 &&
-      answer.startsWith("data:") &&
-      (answer.startsWith("data:image/jpeg") || answer.startsWith("data:image/png") || answer.startsWith("data:video/mp4"))
+      !!answer?.value &&
+      typeof answer.value === "string" &&
+      answer.value.length > 0 &&
+      answer.value.startsWith("data:") &&
+      (answer.value.startsWith("data:image/jpeg") || answer.value.startsWith("data:image/png") || answer.value.startsWith("data:video/mp4"))
     );
   }
-  return !!answer;
+  return !!answer?.value;
 };
 
 export const shouldShowQuestion = (
@@ -133,11 +133,11 @@ export const shouldShowQuestion = (
   if (refQuestionObj.type === "radiogroup") {
     answerValue = refAnswer?.value === "Other" ? refAnswer?.otherText : refAnswer?.value;
   } else if (refQuestionObj.type === "checkbox") {
-    if (Array.isArray(refAnswer)) {
-      answerValue = refAnswer.some((a: any) => a?.value === "Other") ? refAnswer.find((a: any) => a?.value === "Other")?.otherText : refAnswer[0]?.value;
+    if (Array.isArray(refAnswer?.value)) {
+      answerValue = refAnswer.value.some((a: any) => a?.value === "Other") ? refAnswer.value.find((a: any) => a?.value === "Other")?.otherText : refAnswer.value[0]?.value;
     }
   } else {
-    answerValue = refAnswer;
+    answerValue = refAnswer?.value;
   }
 
   if (operator === "valueExists") {
@@ -151,8 +151,8 @@ export const shouldShowQuestion = (
   if (operator === "notEquals") {
     return answerValue !== refValue;
   }
-  if (operator === "contains" && Array.isArray(refAnswer)) {
-    return refAnswer.some((a: any) => (a?.value === "Other" ? a?.otherText : a?.value) === refValue);
+  if (operator === "contains" && Array.isArray(refAnswer?.value)) {
+    return refAnswer.value.some((a: any) => (a?.value === "Other" ? a?.otherText : a?.value) === refValue);
   }
   return false;
 };

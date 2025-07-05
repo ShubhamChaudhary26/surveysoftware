@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
@@ -43,7 +42,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     hasNone: false,
     hasOther: false,
     accept: "image/jpeg,image/png,video/mp4",
-    maxSize: 20 * 1024 * 1024, // 20 MB
+    maxSize: 20 * 1024 * 1024,
   });
   const [choiceInput, setChoiceInput] = useState("");
   const [goToInput, setGoToInput] = useState({ choice: "", target: "" });
@@ -91,10 +90,10 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     if (
       (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
       !question.choices?.includes(goToInput.choice) &&
-      goToInput.choice !== "None of the above" &&
+      goToInput.choice !== "None of the Above" &&
       goToInput.choice !== "Other"
     ) {
-      alert(`Choice "${goToInput.choice}" must be a valid choice, "None of the above", or "Other"!`);
+      alert(`Choice "${goToInput.choice}" must be a valid choice, "None of the Above", or "Other"!`);
       return;
     }
     setQuestion((prev) => ({
@@ -209,10 +208,10 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
         if (
           (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
           !question.choices?.includes(choice) &&
-          choice !== "None of the above" &&
+          choice !== "None of the Above" &&
           choice !== "Other"
         ) {
-          alert(`Go To choice "${choice}" must be a valid choice, "None of the above", or "Other"!`);
+          alert(`Go To choice "${choice}" must be a valid choice, "None of the Above", or "Other"!`);
           return;
         }
       }
@@ -234,12 +233,20 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       }
     }
 
+    let updatedChoices = question.choices ? [...question.choices] : [];
+    if (question.hasNone && !updatedChoices.includes("None of the Above")) {
+      updatedChoices.push("None of the Above");
+    }
+    if (question.hasOther && !updatedChoices.includes("Other")) {
+      updatedChoices.push("Other");
+    }
+
     const newQuestion: Question = {
       type: question.type,
       name: question.name.trim(),
       title: question.title.trim(),
       required: question.required,
-      ...(question.choices?.length && { choices: question.choices }),
+      ...(updatedChoices.length && { choices: updatedChoices }),
       ...(Object.keys(question.goTo).length && { goTo: question.goTo }),
       ...(visibleIfInput.question && visibleIfInput.value && {
         visibleIf: { question: visibleIfInput.question, value: visibleIfInput.value, operator: visibleIfInput.operator },
@@ -350,7 +357,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       return;
     }
     sessionStorage.setItem(`survey_${surveyId}`, JSON.stringify(survey));
-    router.push(`/respondent-preview/${surveyId}`);
+    window.open(`/respondent-preview/${surveyId}`, "_blank");
   };
 
   return (
@@ -475,7 +482,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 {question.choices?.map((choice, index) => (
                   <li key={index}>{choice}</li>
                 ))}
-                {question.hasNone && <li>None of the above</li>}
+                {question.hasNone && <li>None of the Above</li>}
                 {question.hasOther && <li>Other</li>}
               </ul>
               <div className="mt-2">

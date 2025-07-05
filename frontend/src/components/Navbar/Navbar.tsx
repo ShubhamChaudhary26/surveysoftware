@@ -171,7 +171,7 @@ const Navbar: React.FC = () => {
 
           {[
             // { href: "/about", label: "About" },
-            { href: "/designsurvey", label: "Design Survey" },
+            { href: "/surveycreator", label: "Design Survey" },
             { href: "/bookdemo", label: "Book Demo" },
             { href: "/pricing", label: "Pricing" },
             // { href: "/requestquote", label: "Request Quote" },
