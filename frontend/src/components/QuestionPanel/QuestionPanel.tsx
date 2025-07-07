@@ -361,7 +361,7 @@ const QuestionPanel: React.FC<QuestionPanelProps> = ({ surveyId }) => {
                         className="h-4 w-4 border-gray-300 rounded focus:ring-[var(--primary-color)] disabled:opacity-50"
                         disabled={!inputOption.isVisible || isLoading}
                       />
-                      <span className="text-sm text-gray-700">{inputOption.label || "N/A"}</span>
+                      <span className="text-sm text-gray-700">{inputOption.label || ""}</span>
                     </label>
                   ))}
                   {getQuestionOptions(questions[currentIndex]).length === 0 && (

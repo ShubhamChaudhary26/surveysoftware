@@ -1,4 +1,9 @@
 export interface Question {
+  minLabel: any;
+  minValue: any;
+  maxLabel: any;
+  maxValue: any;
+  step: string | number | undefined;
   type: "radiogroup" | "checkbox" | "text" | "textarea" | "matrix" | "ranking" | "constantSum" | "dragDrop" | "html" | "file";
   name: string;
   title: string;
@@ -34,7 +39,7 @@ export const resolveVariables = (text: string, answers: { [key: string]: any }):
   return text.replace(/\{([^}]+)\}/g, (_, variable) => {
     const [qName, choice] = variable.split(":");
     const answer = answers[qName];
-    if (!answer) return "N/A";
+    if (!answer) return "";
     if (choice) {
       if (Array.isArray(answer)) {
         return answer.some((a: any) => a?.value === choice || a?.otherText === choice) ? choice : "N/A";

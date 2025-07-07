@@ -1,29 +1,61 @@
-
 import { Request, Response as ExpressResponse } from 'express';
 import mongoose from 'mongoose';
+import multer, { StorageEngine } from 'multer';
+import path from 'path';
+import fs from 'fs';
 import ResponseModel from '../models/response';
 import Survey from '../models/survey';
 
-interface ResponsePayload {
-  surveyId: string;
-  respondentId?: string;
-  answers: { [key: string]: any };
+// Create uploads directory if it doesn't exist
+const uploadDir = path.join(__dirname, '..', 'Uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
 }
 
+// Configure multer for file uploads
+const storage: StorageEngine = multer.diskStorage({
+  destination: (req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
+    cb(null, uploadDir);
+  },
+  filename: (req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    cb(null, `${file.fieldname}-${uniqueSuffix}${path.extname(file.originalname)}`);
+  },
+});
+
+export const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+});
+
+// Save response endpoint
 export const saveResponse = async (req: Request, res: ExpressResponse): Promise<void> => {
   try {
-    const { surveyId, respondentId, answers } = req.body as ResponsePayload;
-    console.log("Received response data:", JSON.stringify({ surveyId, respondentId, answers }, null, 2));
+    // Log incoming request
+    console.log("Received request:", {
+      body: req.body,
+      files: req.files,
+    });
 
-    // Validate payload
+    const { surveyId, respondentId } = req.body;
+    const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
+    let answers: { [key: string]: any } = {};
+
+    // Parse answers from form-data
+    if (req.body.answers) {
+      try {
+        answers = JSON.parse(req.body.answers);
+        console.log("Parsed non-file answers:", answers);
+      } catch (error) {
+        console.error("Error parsing answers:", error);
+        answers = {};
+      }
+    }
+
+    // Validate surveyId
     if (!surveyId || typeof surveyId !== 'string') {
       console.error("Invalid or missing surveyId:", surveyId);
       res.status(400).json({ error: 'Invalid or missing surveyId' });
-      return;
-    }
-    if (!answers || typeof answers !== 'object' || Object.keys(answers).length === 0) {
-      console.error("Invalid or missing answers:", answers);
-      res.status(400).json({ error: 'Answers are missing or invalid' });
       return;
     }
 
@@ -35,94 +67,63 @@ export const saveResponse = async (req: Request, res: ExpressResponse): Promise<
       return;
     }
 
-    // Validate answers against survey questions
-    const questionNames = survey.questions.map((q: any) => q.name);
-    const matrixQuestionNames = survey.questions
-      .filter((q: any) => q.type === 'matrix')
-      .flatMap((q: any) => {
-        const rows = q.rows || (q.rowsFrom ? getDynamicRows(q, answers) : []);
-        const columns = q.columns || (q.columnsFrom ? getDynamicColumns(q, answers) : []);
-        return q.choicesPerCell
-          ? rows.flatMap((row: string) => columns.map((col: string) => `${q.name}-${row}-${col}`))
-          : rows.map((row: string) => `${q.name}-${row}`);
+    // Handle file uploads for all questions
+    if (files) {
+      const questionNames = survey.questions.map((q: any) => q.name);
+      console.log("Available questions in survey:", questionNames);
+      Object.keys(files).forEach((fieldName) => {
+        const fileArray = files[fieldName];
+        if (fileArray && fileArray.length > 0) {
+          const file = fileArray[0]; // Handle single file per question
+          const question = survey.questions.find((q: any) => q.name === fieldName && (q.allowFileUpload || q.type === 'file'));
+          if (!question) {
+            console.warn(`File upload not allowed or question not found for field: ${fieldName}`);
+            return;
+          }
+          if (question.maxSize && file.size > question.maxSize) {
+            console.error(`File size exceeds limit for ${fieldName}: ${file.size} > ${question.maxSize}`);
+            return;
+          }
+          answers[fieldName] = {
+            filename: file.originalname,
+            url: `/Uploads/${file.filename}`,
+          };
+          console.log(`Added file metadata for ${fieldName}:`, answers[fieldName]);
+        }
       });
-    const validKeys = [...questionNames, ...matrixQuestionNames];
-    const invalidKeys = Object.keys(answers).filter(key => !validKeys.includes(key.split('-')[0]));
-    if (invalidKeys.length > 0) {
-      console.error("Invalid question names in answers:", invalidKeys);
-      res.status(400).json({ error: `Invalid question names in answers: ${invalidKeys.join(', ')}` });
+    }
+
+    // Log final answers before saving
+    console.log("Final answers to save:", answers);
+
+    // Allow submission if answers or files are present
+    if (Object.keys(answers).length === 0) {
+      console.error("No valid answers or files provided:", { answers, files });
+      res.status(400).json({ error: 'No answers or files provided' });
       return;
     }
 
-    // Clean answers to remove null/undefined values
-    const cleanedAnswers = Object.fromEntries(
-      Object.entries(answers).filter(([_, value]) => value !== null && value !== undefined)
+    // Create or update response
+    const response = await ResponseModel.findOneAndUpdate(
+      { surveyId, respondentId: respondentId || new mongoose.Types.ObjectId().toString() },
+      {
+        surveyId,
+        respondentId: respondentId || new mongoose.Types.ObjectId().toString(),
+        answers,
+        submittedAt: new Date(),
+      },
+      { upsert: true, new: true }
     );
 
-    // Create and save response
-    const response = new ResponseModel({
-      surveyId,
-      respondentId: respondentId || new mongoose.Types.ObjectId().toString(),
-      answers: cleanedAnswers,
-      submittedAt: new Date()
-    });
-
-    await response.save();
-    console.log("Response saved:", JSON.stringify(response.toObject(), null, 2));
+    console.log("Response saved to MongoDB:", response.toObject());
     res.status(201).json({ message: 'Responses saved successfully', response });
   } catch (err: any) {
     console.error("Error saving responses:", {
       message: err.message,
       stack: err.stack,
-      body: req.body
+      body: req.body,
+      files: req.files,
     });
     res.status(500).json({ error: 'Failed to save responses', details: err.message });
-  }
-};
-
-// Utility to get dynamic rows
-const getDynamicRows = (question: any, answers: { [key: string]: any }): string[] => {
-  if (question.rowsFrom) {
-    const sourceAnswer = answers[question.rowsFrom];
-    return Array.isArray(sourceAnswer) ? sourceAnswer.filter((item: any) => typeof item === "string") : [];
-  }
-  return question.rows || [];
-};
-
-// Utility to get dynamic columns
-const getDynamicColumns = (question: any, answers: { [key: string]: any }): string[] => {
-  if (question.columnsFrom) {
-    const sourceAnswer = answers[question.columnsFrom];
-    return Array.isArray(sourceAnswer) ? sourceAnswer.filter((item: any) => typeof item === "string") : [];
-  }
-  return question.columns || [];
-};
-
-export const getResponsesBySurveyId = async (req: Request, res: ExpressResponse): Promise<void> => {
-  try {
-    const { surveyId } = req.params;
-    console.log("Fetching responses for surveyId:", surveyId);
-
-    // Validate surveyId
-    if (!surveyId || typeof surveyId !== 'string') {
-      console.error("Invalid surveyId format:", surveyId);
-      res.status(400).json({ error: 'Invalid surveyId format' });
-      return;
-    }
-
-    const responses = await ResponseModel.find({ surveyId });
-    if (responses.length === 0) {
-      console.log("No responses found for surveyId:", surveyId);
-      res.status(404).json({ error: 'No responses found for this survey' });
-      return;
-    }
-
-    res.json(responses);
-  } catch (err: any) {
-    console.error("Error fetching responses:", {
-      message: err.message,
-      stack: err.stack
-    });
-    res.status(500).json({ error: 'Failed to fetch responses', details: err.message });
   }
 };

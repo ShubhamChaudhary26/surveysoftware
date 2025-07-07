@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
 import surveyRoutes from './routes/surveyRoutes';
 import responsesRoute from './routes/responseRoutes';
 
@@ -10,8 +11,9 @@ dotenv.config({ path: './.env' });
 const app = express();
 
 // Middleware
-app.use(cors({ origin: 'http://localhost:3000' })); // Adjust if frontend port differs (e.g., 5173 for Vite)
-app.use(express.json());
+app.use(cors({ origin: 'http://localhost:3000' })); // Adjust to 5173 if using Vite
+app.use(express.json()); // For JSON payloads
+app.use('/Uploads', express.static(path.join(__dirname, 'Uploads')));
 
 // Log MONGO_URI for debugging
 console.log('MONGO_URI:', process.env.MONGO_URI);
@@ -28,6 +30,7 @@ mongoose.connect(process.env.MONGO_URI)
     process.exit(1);
   });
 
+// Routes
 app.use('/api/surveys', surveyRoutes);
 app.use('/api/responses', responsesRoute);
 
