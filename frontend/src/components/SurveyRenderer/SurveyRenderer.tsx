@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, forwardRef, useImperativeHandle } from "react";
@@ -15,7 +14,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
   const [otherText, setOtherText] = useState<{ [key: string]: string }>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  console.log("previewSurvey:", JSON.stringify(previewSurvey, null, 2)); // Debug survey JSON
+  console.log("previewSurvey:", JSON.stringify(previewSurvey, null, 2));
 
   useImperativeHandle(ref, () => ({
     reset: () => {
@@ -36,7 +35,13 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
 
     console.log(`handleTempAnswerChange: ${questionName}, value:`, value, "isOther:", isOther);
 
-    if (isOther) {
+    if (question.type === "file") {
+      setTempAnswers((prev) => ({
+        ...prev,
+        [questionName]: value instanceof File ? value : value || "",
+      }));
+      console.log(`File answer for ${questionName}:`, value instanceof File ? value.name : value);
+    } else if (isOther) {
       setOtherText((prev) => ({ ...prev, [questionName]: value }));
       if (question.type === "checkbox") {
         setTempAnswers((prev) => {
@@ -119,6 +124,8 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
           ? "Please select a rating for each row."
           : question.type === "matrixtextbox"
           ? "Please fill in at least one cell."
+          : question.type === "file"
+          ? "Please upload a file."
           : "Please provide a valid answer.";
       console.log(`Validation error for ${question.name}:`, errorMessage);
       alert(`Please provide a valid answer for ${question.name}: ${errorMessage}`);
@@ -136,7 +143,6 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       });
     } else if (question.type === "matrixrating") {
       const rows = getRows(question);
-      const columns = getColumns(question);
       rows.forEach((row) => {
         const key = `${question.name}-${row}`;
         if (tempAnswers[key]) {
@@ -172,7 +178,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
     });
   };
 
-  const handleGlobalSubmit = () => {
+  const handleGlobalSubmit = async () => {
     if (!previewSurvey) {
       console.error("No survey loaded");
       alert("No survey loaded. Please ensure the survey is loaded correctly.");
@@ -191,39 +197,62 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
         .map((q) => q.name)
         .join(", ")}.${invalidQuestions.some((q) => q.type === "checkbox" || q.type === "radiogroup" || q.type === "dropdown") ? " For 'Other', please specify your answer." : ""}${
         invalidQuestions.some((q) => q.type === "matrixrating") ? " For matrix rating questions, please select one option per row." : ""
-      }${invalidQuestions.some((q) => q.type === "matrixtextbox") ? " For matrix textbox questions, please fill in at least one cell." : ""}`;
+      }${invalidQuestions.some((q) => q.type === "matrixtextbox") ? " For matrix textbox questions, please fill in at least one cell." : ""}${
+        invalidQuestions.some((q) => q.type === "file") ? " For file questions, please upload a file." : ""
+      }`;
       console.log("Validation errors:", invalidQuestions);
       alert(errorMessage);
       return;
     }
 
-    const finalAnswers = { ...tempAnswers };
-    Object.keys(otherText).forEach((qName) => {
-      const question = previewSurvey.questions.find((q) => q.name === qName);
-      if (!question || !otherText[qName]?.trim()) return;
-
-      if (question.type === "checkbox" && Array.isArray(tempAnswers[qName])) {
-        finalAnswers[qName] = tempAnswers[qName].map((a: any) =>
-          a?.value === "Other" ? { value: "Other", otherText: otherText[qName] } : a
-        );
-      } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[qName]?.value === "Other") {
-        finalAnswers[qName] = { value: "Other", otherText: otherText[qName] };
+    const formData = new FormData();
+    formData.append("surveyId", surveyId);
+    formData.append("respondentId", "d98a438e-ade3-4c5f-baf7-1294c650a02d"); // Replace with dynamic respondentId
+    const nonFileAnswers: { [key: string]: any } = {};
+    previewSurvey.questions.forEach((question, index) => {
+      const questionNumber = `Q${index + 1}`;
+      if (question.type === "file" && tempAnswers[question.name] instanceof File) {
+        console.log(`Appending file for ${question.name}, questionNumber: ${questionNumber}`);
+        formData.append(question.name, tempAnswers[question.name]);
+        formData.append(`questionNumber_${question.name}`, questionNumber);
+      } else {
+        nonFileAnswers[question.name] = tempAnswers[question.name];
       }
     });
+    formData.append("answers", JSON.stringify(nonFileAnswers));
 
-    setAnswers(finalAnswers);
-    setIsSubmitted(true);
-    console.log("Survey submitted, final answers:", finalAnswers);
+    console.log("Sending FormData to backend:", {
+      surveyId,
+      respondentId: "d98a438e-ade3-4c5f-baf7-1294c650a02d",
+      questionNumbers: Object.fromEntries(formData.entries()),
+      nonFileAnswers,
+      files: Object.keys(tempAnswers).filter((k) => tempAnswers[k] instanceof File),
+    });
 
-    // Save to backend
-    fetch(`/api/surveys/${surveyId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...previewSurvey, answers: finalAnswers })
-    })
-      .then((res) => res.json())
-      .then((data) => console.log("Survey saved to backend:", data))
-      .catch((err) => console.error("Error saving survey:", err));
+    try {
+      const response = await fetch(`/api/responses`, {
+        method: "POST",
+        body: formData,
+      });
+      const responseData = await response.json();
+      console.log("Backend response:", JSON.stringify(responseData, null, 2));
+
+      if (!response.ok) {
+        console.error("Backend error:", {
+          status: response.status,
+          statusText: response.statusText,
+          data: responseData,
+        });
+        throw new Error(responseData.error || responseData.details || `HTTP error ${response.status}: ${response.statusText}`);
+      }
+
+      setAnswers(tempAnswers);
+      setIsSubmitted(true);
+      console.log("Survey submitted, final answers:", tempAnswers);
+    } catch (err) {
+      console.error("Error saving survey:", err);
+      alert(`Failed to submit survey: ${err.message}`);
+    }
   };
 
   const handleRestart = () => {
@@ -251,10 +280,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       const min = question.scaleMin ?? question.minValue ?? 1;
       const max = question.scaleMax ?? question.maxValue ?? 5;
       if (min !== undefined && max !== undefined) {
-        columns = Array.from(
-          { length: max - min + 1 },
-          (_, i) => (min + i).toString()
-        );
+        columns = Array.from({ length: max - min + 1 }, (_, i) => (min + i).toString());
       }
     }
     if (columns.length === 0) {
@@ -338,39 +364,93 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       return answer?.toString() || "Not answered";
     }
     if (question.type === "file") {
-      return answer || "Not answered";
+      return answer instanceof File ? answer.name : answer || "Not answered";
     }
     return typeof answer === "string" ? answer : JSON.stringify(answer);
   };
 
   const getVisibleQuestions = (answers: { [key: string]: any }) => {
-    if (!previewSurvey) return [];
-    return previewSurvey.questions.filter((question) => shouldShowQuestion(question, answers));
+    if (!previewSurvey || !previewSurvey.questions) {
+      console.warn("No survey or questions available");
+      return [];
+    }
+
+    const visibleQuestions: Question[] = [];
+    let currentIndex = 0;
+
+    while (currentIndex < previewSurvey.questions.length) {
+      const question = previewSurvey.questions[currentIndex];
+      if (shouldShowQuestion(question, answers, previewSurvey.questions, currentIndex)) {
+        console.log(`Question ${question.name} is visible`);
+        visibleQuestions.push(question);
+
+        if (question.goTo && answers[question.name]) {
+          let answerValue: any;
+          if (question.type === "checkbox") {
+            answerValue = answers[question.name]?.map((a: any) => a?.value || a?.otherText).filter(Boolean);
+          } else if (question.type === "radiogroup" || question.type === "dropdown") {
+            answerValue = answers[question.name]?.value === "Other" ? answers[question.name]?.otherText : answers[question.name]?.value;
+          } else {
+            answerValue = answers[question.name];
+          }
+
+          let target: string | undefined;
+          if (Array.isArray(answerValue)) {
+            target = question.goTo[answerValue[0]];
+          } else {
+            target = question.goTo[answerValue];
+          }
+
+          console.log(`GoTo for ${question.name}: answerValue=${answerValue}, target=${target}`);
+
+          if (target) {
+            if (target === "last") {
+              console.log(`Jumping to end for ${question.name}`);
+              break;
+            }
+            const targetIndex = previewSurvey.questions.findIndex((q) => q.name === target);
+            if (targetIndex !== -1) {
+              console.log(`Jumping to ${target} (index ${targetIndex}) for ${question.name}`);
+              currentIndex = targetIndex;
+              continue;
+            } else {
+              console.warn(`GoTo target ${target} not found for ${question.name}, continuing to next question`);
+              currentIndex++;
+            }
+          } else {
+            currentIndex++;
+          }
+        } else {
+          currentIndex++;
+        }
+      } else {
+        console.log(`Question ${question.name} is hidden due to visibleIf`);
+        currentIndex++;
+      }
+    }
+
+    console.log("Visible questions:", visibleQuestions.map((q) => q.name));
+    return visibleQuestions;
   };
 
   if (!previewSurvey) {
-    return (
-      <div className="text-center text-gray-600">
-      </div>
-    );
+    return <div className="text-center text-gray-600">No survey loaded</div>;
   }
 
   return (
-    <div className="space-y-6 p-4 max-w-3xl mx-auto ">
+    <div className="space-y-6 p-6 max-w-3xl mx-auto  flex flex-col rounded-lg  max-h-[600px] overflow-y-auto">
       <h2 className="text-2xl font-bold text-[var(--primary-color)]">{renderQuestionText(previewSurvey.title)}</h2>
       <p className="text-gray-600">{renderQuestionText(previewSurvey.description)}</p>
       {isSubmitted ? (
-        <div>
+        <div className="flex-1">
           <h3 className="text-lg font-semibold text-[var(--primary-color)]">Survey Results</h3>
-          {previewSurvey.questions.map((question) => (
-            <div key={question.name} className="mt-4 p-4 bg-gray-100 rounded-md">
+          {previewSurvey.questions.map((question, index) => (
+            <div key={question.name} className=" p-4 bg-gray-100 rounded-md shadow-sm">
               <p>
-                <strong>{renderQuestionText(question.title)}</strong> ({question.name}, {question.type})
+                <strong>Q{index + 1}: {renderQuestionText(question.title)}</strong> ({question.name}, {question.type})
               </p>
               <p>Answer: {renderAnswer(question)}</p>
-              {question.goTo && Object.keys(question.goTo).length > 0 && (
-                <p>Go To: {getGoToInfo(question)}</p>
-              )}
+              {question.goTo && Object.keys(question.goTo).length > 0 && <p>Go To: {getGoToInfo(question)}</p>}
               {question.visibleIf?.question && (
                 <p>
                   Visible If: {question.visibleIf.question} {question.visibleIf.operator} "{question.visibleIf.value || "any value"}"
@@ -386,18 +466,35 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
           </button>
         </div>
       ) : (
-        <>
-          {getVisibleQuestions(tempAnswers).map((question) => {
+        <div className="flex-1">
+          {getVisibleQuestions(tempAnswers).map((question, index) => {
             const rows = getRows(question);
             const columns = getColumns(question);
+            console.log(`Rendering question: ${question.name} (Q${index + 1}, ${question.type})`);
             return (
-              <div key={question.name} className="border p-4 rounded-md bg-white shadow-md">
+              <div
+                key={question.name}
+                className="border p-4 rounded-md bg-white shadow-md w-full mb-4 box-border relative"
+              >
                 <h3 className="text-lg font-semibold text-[var(--primary-color)]">
-                  {renderQuestionText(question.title)}
+                  Q{index + 1}: {renderQuestionText(question.title)}
                   {question.required && <span className="text-red-500"> *</span>}
                 </h3>
+                <p className="text-sm text-gray-600 mt-2">
+                  Type: {question.type}
+                  {question.visibleIf?.question && (
+                    <>
+                      {" | "}Visible If: {question.visibleIf.question} {question.visibleIf.operator} "{question.visibleIf.value || "any value"}"
+                    </>
+                  )}
+                  {question.goTo && Object.keys(question.goTo).length > 0 && (
+                    <>
+                      {" | "}Go To: {getGoToInfo(question)}
+                    </>
+                  )}
+                </p>
                 {question.type === "dropdown" && (
-                  <div className="mt-4">
+                  <div className="mt-4 w-full">
                     <select
                       value={tempAnswers[question.name]?.value || ""}
                       onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
@@ -407,11 +504,17 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                       {(question.carryForwardChoicesFrom
                         ? getDynamicChoices(question, tempAnswers)
                         : question.choices || []
-                      ).map((choice) => (
-                        <option key={choice} value={choice}>
-                          {choice}
-                        </option>
-                      ))}
+                      )
+                        .filter(
+                          (choice) =>
+                            !(question.hasOther && choice === "Other") &&
+                            !(question.hasNone && choice === "None of the Above")
+                        )
+                        .map((choice) => (
+                          <option key={choice} value={choice}>
+                            {choice}
+                          </option>
+                        ))}
                       {question.hasNone && <option value="None of the Above">None of the Above</option>}
                       {question.hasOther && <option value="Other">Other</option>}
                     </select>
@@ -431,25 +534,31 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                     {(question.carryForwardChoicesFrom
                       ? getDynamicChoices(question, tempAnswers)
                       : question.choices || []
-                    ).map((choice) => (
-                      <label key={choice} className="block">
-                        <input
-                          type={question.type === "checkbox" ? "checkbox" : "radio"}
-                          name={question.name}
-                          value={choice}
-                          checked={
-                            question.type === "checkbox"
-                              ? (tempAnswers[question.name] || []).some((c: any) => c?.value === choice)
-                              : tempAnswers[question.name]?.value === choice
-                          }
-                          onChange={() => handleTempAnswerChange(question.name, choice)}
-                          className="mr-2 h-4 w-4"
-                        />
-                        {choice}
-                      </label>
-                    ))}
+                    )
+                      .filter(
+                        (choice) =>
+                          !(question.hasOther && choice === "Other") &&
+                          !(question.hasNone && choice === "None of the Above")
+                      )
+                      .map((choice) => (
+                        <label key={choice} className="flex items-center">
+                          <input
+                            type={question.type === "checkbox" ? "checkbox" : "radio"}
+                            name={question.name}
+                            value={choice}
+                            checked={
+                              question.type === "checkbox"
+                                ? (tempAnswers[question.name] || []).some((c: any) => c?.value === choice)
+                                : tempAnswers[question.name]?.value === choice
+                            }
+                            onChange={() => handleTempAnswerChange(question.name, choice)}
+                            className="mr-2 h-4 w-4"
+                          />
+                          <span>{choice}</span>
+                        </label>
+                      ))}
                     {question.hasNone && (
-                      <label className="block">
+                      <label className="flex items-center">
                         <input
                           type={question.type === "checkbox" ? "checkbox" : "radio"}
                           name={question.name}
@@ -462,12 +571,12 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                           onChange={() => handleTempAnswerChange(question.name, "None of the Above")}
                           className="mr-2 h-4 w-4"
                         />
-                        None of the Above
+                        <span>None of the Above</span>
                       </label>
                     )}
                     {question.hasOther && (
                       <div>
-                        <label className="block">
+                        <label className="flex items-center">
                           <input
                             type={question.type === "checkbox" ? "checkbox" : "radio"}
                             name={question.name}
@@ -480,7 +589,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                             onChange={() => handleTempAnswerChange(question.name, "Other")}
                             className="mr-2 h-4 w-4"
                           />
-                          Other
+                          <span>Other</span>
                         </label>
                         {(question.type === "checkbox"
                           ? (tempAnswers[question.name] || []).some((c: any) => c?.value === "Other")
@@ -498,13 +607,15 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                   </div>
                 )}
                 {(question.type === "text" || question.type === "textarea") && (
-                  <input
-                    type={question.type}
-                    value={tempAnswers[question.name] || ""}
-                    onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
-                    className="w-full p-2 border rounded-md mt-4 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
-                    placeholder="Enter your answer"
-                  />
+                  <div className="mt-4">
+                    <input
+                      type={question.type}
+                      value={tempAnswers[question.name] || ""}
+                      onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
+                      className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                      placeholder="Enter your answer"
+                    />
+                  </div>
                 )}
                 {question.type === "matrix" && (
                   <div className="mt-4 overflow-x-auto">
@@ -601,7 +712,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                                   <td key={`${question.name}-${row}-${column}`} className="border p-2 text-center">
                                     <input
                                       type="radio"
-                                      name={`${question.name}-${row}`} // Group by row
+                                      name={`${question.name}-${row}`}
                                       value={column}
                                       checked={tempAnswers[`${question.name}-${row}`] === column}
                                       onChange={() => handleTempAnswerChange(`${question.name}-${row}`, column)}
@@ -681,7 +792,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                   </div>
                 )}
                 {question.type === "file" && (
-                  <div className="mt-4">
+                  <div className="mt-4 w-full">
                     <input
                       type="file"
                       accept={question.accept}
@@ -691,9 +802,9 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                           alert(`File size exceeds ${question.maxSize / (1024 * 1024)} MB limit!`);
                           return;
                         }
-                        handleTempAnswerChange(question.name, file ? file.name : "");
+                        handleTempAnswerChange(question.name, file || "");
                       }}
-                      className="w-full p-2 border rounded-md"
+                      className="w-full p-2 border rounded-md file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-[var(--primary-color)] file:text-white hover:file:bg-opacity-90"
                     />
                   </div>
                 )}
@@ -701,15 +812,15 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                   onClick={() => handleQuestionSubmit(question)}
                   className="mt-4 bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
                 >
-                  Submit Answer
+                  Submit Question
                 </button>
               </div>
             );
           })}
-          <div className="flex space-x-4 mt-4">
+          <div className="w-full flex justify-center space-x-4 mt-6">
             <button
               onClick={handleGlobalSubmit}
-              className="bg-yellow-300 text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+              className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
             >
               Submit Survey
             </button>
@@ -720,7 +831,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
               Restart Survey
             </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

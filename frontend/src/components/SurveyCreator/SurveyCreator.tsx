@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
@@ -208,172 +209,185 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     setVariableDropdown("");
   };
 
-  const addQuestion = () => {
-    if (!question.title.trim()) {
-      alert("Question title is required!");
-      return;
-    }
-    if (survey.questions.some((q) => q.name === question.name)) {
-      alert(`Question name "${question.name}" already exists! Please use a unique name.`);
-      return;
-    }
-    if ((question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") && (!question.rows?.length && !question.rowsFrom)) {
-      alert("At least one row or rowsFrom is required for matrix questions!");
-      return;
-    }
-    if ((question.type === "matrix" || question.type === "matrixtextbox") && (!question.columns?.length && !question.columnsFrom)) {
-      alert("At least one column or columnsFrom is required for matrix and matrixtextbox questions!");
-      return;
-    }
-    if (question.type === "matrixrating" && question.scaleMin >= question.scaleMax) {
-      alert("Matrix rating scale minimum must be less than maximum!");
-      return;
-    }
-    if (question.type === "slider" && (question.minValue >= question.maxValue || question.step <= 0)) {
-      alert("Slider min value must be less than max value, and step must be positive!");
-      return;
-    }
-    if (question.goTo && Object.keys(question.goTo).length > 0) {
-      for (const [choice, target] of Object.entries(question.goTo)) {
-        if (
-          (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
-          !question.choices?.includes(choice) &&
-          choice !== "None of the Above" &&
-          choice !== "Other"
-        ) {
-          alert(`Go To choice "${choice}" must be a valid choice, "None of the Above", or "Other"!`);
-          return;
-        }
-      }
-    }
-    if (visibleIfInput.question && visibleIfInput.value) {
-      if (!survey.questions.some((q) => q.name === visibleIfInput.question)) {
-        alert(`Visible If reference question "${visibleIfInput.question}" does not exist!`);
-        return;
-      }
-      const refQuestion = survey.questions.find((q) => q.name === visibleIfInput.question);
+const addQuestion = () => {
+  if (!question.title.trim()) {
+    alert("Question title is required!");
+    return;
+  }
+  if (survey.questions.some((q) => q.name === question.name)) {
+    alert(`Question name "${question.name}" already exists! Please use a unique name.`);
+    return;
+  }
+  if ((question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") && (!question.rows?.length && !question.rowsFrom)) {
+    alert("At least one row or rowsFrom is required for matrix questions!");
+    return;
+  }
+  if ((question.type === "matrix" || question.type === "matrixtextbox") && (!question.columns?.length && !question.columnsFrom)) {
+    alert("At least one column or columnsFrom is required for matrix and matrixtextbox questions!");
+    return;
+  }
+  if (question.type === "matrixrating" && question.scaleMin >= question.scaleMax) {
+    alert("Matrix rating scale minimum must be less than maximum!");
+    return;
+  }
+  if (question.type === "slider" && (question.minValue >= question.maxValue || question.step <= 0)) {
+    alert("Slider min value must be less than max value, and step must be positive!");
+    return;
+  }
+  if (question.goTo && Object.keys(question.goTo).length > 0) {
+    for (const [choice, target] of Object.entries(question.goTo)) {
       if (
-        refQuestion?.choices &&
-        ["equals", "notEquals", "contains"].includes(visibleIfInput.operator) &&
-        !refQuestion.choices.includes(visibleIfInput.value) &&
-        visibleIfInput.value !== "Other"
+        (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
+        !question.choices?.includes(choice) &&
+        choice !== "None of the Above" &&
+        choice !== "Other"
       ) {
-        alert(`Visible If value "${visibleIfInput.value}" must be a valid choice for question "${visibleIfInput.question}"!`);
+        alert(`Go To choice "${choice}" must be a valid choice, "None of the Above", or "Other"!`);
+        return;
+      }
+      // Allow any target (even non-existent ones) by removing the existence check
+      if (!target.trim() || target === question.name) {
+        alert(`Go To target "${target}" is invalid or cannot be the same as the current question!`);
         return;
       }
     }
-
-    let updatedChoices = question.choices ? [...question.choices] : [];
-    if (question.hasNone && !updatedChoices.includes("None of the Above")) {
-      updatedChoices.push("None of the Above");
+  }
+  if (visibleIfInput.question && visibleIfInput.value) {
+    if (!survey.questions.some((q) => q.name === visibleIfInput.question)) {
+      alert(`Visible If reference question "${visibleIfInput.question}" does not exist!`);
+      return;
     }
-    if (question.hasOther && !updatedChoices.includes("Other")) {
-      updatedChoices.push("Other");
+    const refQuestion = survey.questions.find((q) => q.name === visibleIfInput.question);
+    if (
+      refQuestion?.choices &&
+      ["equals", "notEquals", "contains"].includes(visibleIfInput.operator) &&
+      !refQuestion.choices.includes(visibleIfInput.value) &&
+      visibleIfInput.value !== "Other"
+    ) {
+      alert(`Visible If value "${visibleIfInput.value}" must be a valid choice for question "${visibleIfInput.question}"!`);
+      return;
     }
+  }
 
-    const newQuestion: Question = {
-      type: question.type,
-      name: question.name.trim(),
-      title: question.title.trim(),
-      required: question.required,
-      ...(updatedChoices.length && { choices: updatedChoices }),
-      ...(Object.keys(question.goTo).length && { goTo: question.goTo }),
-      ...(visibleIfInput.question && visibleIfInput.value && {
-        visibleIf: { question: visibleIfInput.question, value: visibleIfInput.value, operator: visibleIfInput.operator },
-      }),
-      ...(question.rows?.length && !question.rowsFrom && { rows: question.rows }),
-      ...((question.type === "matrix" || question.type === "matrixtextbox") && question.columns?.length && !question.columnsFrom && { columns: question.columns }),
-      ...(question.columnsFrom &&
-        survey.questions.some((q) => q.name === question.columnsFrom) && { columnsFrom: question.columnsFrom }),
-      ...(question.rowsFrom &&
-        survey.questions.some((q) => q.name === question.rowsFrom) && { rowsFrom: question.rowsFrom }),
-      ...(question.type === "matrix" || question.type === "matrixtextbox") && { cellType: question.type === "matrixtextbox" ? "text" : question.cellType },
-      ...(question.carryForwardChoicesFrom &&
-        survey.questions.some((q) => q.name === question.carryForwardChoicesFrom) && {
-          carryForwardChoicesFrom: question.carryForwardChoicesFrom,
-        }),
-      ...(question.rankingOptions?.length && { rankingOptions: question.rankingOptions }),
-      ...(question.constantSumItems?.length && { constantSumItems: question.constantSumItems }),
-      ...(question.constantSumTotal && { constantSumTotal: question.constantSumTotal }),
-      ...(question.draggableItems?.length && { draggableItems: question.draggableItems }),
-      ...(question.dropTargets?.length && { dropTargets: question.dropTargets }),
-      ...(question.type === "file" && { accept: question.accept, maxSize: question.maxSize }),
-      ...(question.type === "slider" && {
-        minValue: question.minValue,
-        maxValue: question.maxValue,
-        step: question.step,
-        minLabel: question.minLabel,
-        maxLabel: question.maxLabel,
-      }),
-      ...(question.type === "matrixrating" && {
-        scaleMin: question.scaleMin,
-        scaleMax: question.scaleMax,
-        scaleMinLabel: question.scaleMinLabel,
-        scaleMaxLabel: question.scaleMaxLabel,
-        cellType: "radio",
-      }),
-      hasNone: question.hasNone,
-      hasOther: question.hasOther,
-    };
+  let updatedChoices = question.choices ? [...question.choices] : [];
+  if (question.hasNone && !updatedChoices.includes("None of the Above")) {
+    updatedChoices.push("None of the Above");
+  }
+  if (question.hasOther && !updatedChoices.includes("Other")) {
+    updatedChoices.push("Other");
+  }
 
-    setSurvey((prev) => {
-      const updatedSurvey = { ...prev, questions: [...prev.questions, newQuestion] };
-      setQuestion({
-        type: "dropdown",
-        name: `q${updatedSurvey.questions.length + 1}`,
-        title: "",
-        required: false,
-        choices: [],
-        goTo: {},
-        visibleIf: { question: "", value: "", operator: "equals" },
-        rows: [],
-        columns: [],
-        columnsFrom: "",
-        rowsFrom: "",
-        cellType: "radio",
-        carryForwardChoicesFrom: "",
-        rankingOptions: [],
-        constantSumItems: [],
-        constantSumTotal: 100,
-        draggableItems: [],
-        dropTargets: [],
-        hasNone: false,
-        hasOther: false,
-        accept: "image/jpeg,image/png,video/mp4",
-        maxSize: 20 * 1024 * 1024,
-        minValue: 0,
-        maxValue: 100,
-        step: 1,
-        minLabel: "",
-        maxLabel: "",
-        scaleMin: 1,
-        scaleMax: 5,
-        scaleMinLabel: "Very Poor",
-        scaleMaxLabel: "Excellent",
-      });
-      setChoiceInput("");
-      setGoToInput({ choice: "", target: "" });
-      setVisibleIfInput({ question: "", value: "", operator: "equals" });
-      setRowInput("");
-      setColumnInput("");
-      setRankingOptionInput("");
-      setConstantSumItemInput("");
-      setDraggableItemInput("");
-      setDropTargetInput("");
-      setVariableDropdown("");
-      setMinValueInput("0");
-      setMaxValueInput("100");
-      setStepInput("1");
-      setMinLabelInput("");
-      setMaxLabelInput("");
-      setScaleMinInput("1");
-      setScaleMaxInput("5");
-      setScaleMinLabelInput("Very Poor");
-      setScaleMaxLabelInput("Excellent");
-      rendererRef.current?.reset();
-      return updatedSurvey;
-    });
+  const newQuestion: Question = {
+    type: question.type,
+    name: question.name.trim(),
+    title: question.title.trim(),
+    required: question.required,
+    ...(updatedChoices.length && { choices: updatedChoices }),
+    ...(Object.keys(question.goTo).length && { goTo: question.goTo }),
+    ...(visibleIfInput.question && visibleIfInput.value && {
+      visibleIf: {
+        question: visibleIfInput.question.trim(),
+        value: visibleIfInput.value.trim(),
+        operator: visibleIfInput.operator as "equals" | "notEquals" | "contains" | "valueExists",
+      },
+    }),
+    ...(question.rows?.length && !question.rowsFrom && { rows: question.rows }),
+    ...((question.type === "matrix" || question.type === "matrixtextbox") &&
+      question.columns?.length &&
+      !question.columnsFrom && { columns: question.columns }),
+    ...(question.columnsFrom &&
+      survey.questions.some((q) => q.name === question.columnsFrom) && { columnsFrom: question.columnsFrom }),
+    ...(question.rowsFrom &&
+      survey.questions.some((q) => q.name === question.rowsFrom) && { rowsFrom: question.rowsFrom }),
+    ...(question.type === "matrix" || question.type === "matrixtextbox") && {
+      cellType: question.type === "matrixtextbox" ? "text" : question.cellType,
+    },
+    ...(question.carryForwardChoicesFrom &&
+      survey.questions.some((q) => q.name === question.carryForwardChoicesFrom) && {
+        carryForwardChoicesFrom: question.carryForwardChoicesFrom,
+      }),
+    ...(question.rankingOptions?.length && { rankingOptions: question.rankingOptions }),
+    ...(question.constantSumItems?.length && { constantSumItems: question.constantSumItems }),
+    ...(question.constantSumTotal && { constantSumTotal: question.constantSumTotal }),
+    ...(question.draggableItems?.length && { draggableItems: question.draggableItems }),
+    ...(question.dropTargets?.length && { dropTargets: question.dropTargets }),
+    ...(question.type === "file" && { accept: question.accept, maxSize: question.maxSize }),
+    ...(question.type === "slider" && {
+      minValue: question.minValue,
+      maxValue: question.maxValue,
+      step: question.step,
+      minLabel: question.minLabel,
+      maxLabel: question.maxLabel,
+    }),
+    ...(question.type === "matrixrating" && {
+      scaleMin: question.scaleMin,
+      scaleMax: question.scaleMax,
+      scaleMinLabel: question.scaleMinLabel,
+      scaleMaxLabel: question.scaleMaxLabel,
+      cellType: "radio",
+    }),
+    hasNone: question.hasNone,
+    hasOther: question.hasOther,
   };
+
+  setSurvey((prev) => {
+    const updatedSurvey = { ...prev, questions: [...prev.questions, newQuestion] };
+    setQuestion({
+      type: "dropdown",
+      name: `q${updatedSurvey.questions.length + 1}`,
+      title: "",
+      required: false,
+      choices: [],
+      goTo: {},
+      visibleIf: { question: "", value: "", operator: "equals" },
+      rows: [],
+      columns: [],
+      columnsFrom: "",
+      rowsFrom: "",
+      cellType: "radio",
+      carryForwardChoicesFrom: "",
+      rankingOptions: [],
+      constantSumItems: [],
+      constantSumTotal: 100,
+      draggableItems: [],
+      dropTargets: [],
+      hasNone: false,
+      hasOther: false,
+      accept: "image/jpeg,image/png,video/mp4",
+      maxSize: 20 * 1024 * 1024,
+      minValue: 0,
+      maxValue: 100,
+      step: 1,
+      minLabel: "",
+      maxLabel: "",
+      scaleMin: 1,
+      scaleMax: 5,
+      scaleMinLabel: "Very Poor",
+      scaleMaxLabel: "Excellent",
+    });
+    setChoiceInput("");
+    setGoToInput({ choice: "", target: "" });
+    setVisibleIfInput({ question: "", value: "", operator: "equals" });
+    setRowInput("");
+    setColumnInput("");
+    setRankingOptionInput("");
+    setConstantSumItemInput("");
+    setDraggableItemInput("");
+    setDropTargetInput("");
+    setVariableDropdown("");
+    setMinValueInput("0");
+    setMaxValueInput("100");
+    setStepInput("1");
+    setMinLabelInput("");
+    setMaxLabelInput("");
+    setScaleMinInput("1");
+    setScaleMaxInput("5");
+    setScaleMinLabelInput("Very Poor");
+    setScaleMaxLabelInput("Excellent");
+    rendererRef.current?.reset();
+    return updatedSurvey;
+  });
+};
 
   const updateSurvey = async () => {
     if (!surveyId.trim()) {
@@ -423,36 +437,37 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
   };
 
   return (
-    <div className="flex min-h-screen bg-gray-100 p-4 mt-20 w-full">
-      <div className=" p-4 bg-white shadow-lg rounded-lg mr-4 overflow-y-auto">
-        <h1 className="text-2xl font-bold text-[var(--primary-color)] mb-6">Survey Builder</h1>
+    <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4  mt-20 center ">
+      <div className=" w-1/2 bg-white shadow-lg rounded-lg px-4 py-6 overflow-y-auto">
+        <h1 className="text-3xl font-bold text-yellow-400 mb-6">Survey Builder</h1>
         <div className="space-y-6">
           <div>
-            <h2 className="text-lg font-semibold mb-4">Survey Details</h2>
+            <h2 className="text-xl font-semibold text-gray-800 mb-4">Survey Details</h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700">Survey Title</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Survey Title</label>
                 <input
                   type="text"
                   value={survey.title}
                   onChange={(e) => setSurvey({ ...survey, title: e.target.value })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter survey title"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700">Survey Description</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Survey Description</label>
                 <textarea
                   value={survey.description}
                   onChange={(e) => setSurvey({ ...survey, description: e.target.value })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter survey description"
+                  rows={4}
                 />
               </div>
             </div>
           </div>
           <div>
-            <h2 className="text-lg font-semibold mb-4">Question Types</h2>
+            <h2 className="text-xl font-semibold text-gray-800 mb-4">Question Types</h2>
             <select
               value={question.type}
               onChange={(e) => {
@@ -465,7 +480,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                   columnsFrom: newType === "matrixrating" ? "" : question.columnsFrom,
                 });
               }}
-              className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+              className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="dropdown">Dropdown</option>
               <option value="slider">Slider</option>
@@ -484,32 +499,32 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
             </select>
           </div>
           <div>
-            <h2 className="text-lg font-semibold mb-4">Question Details</h2>
+            <h2 className="text-xl font-semibold text-gray-800 mb-4">Question Details</h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700">Question Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Question Name</label>
                 <input
                   type="text"
                   value={question.name}
                   onChange={(e) => setQuestion({ ...question, name: e.target.value })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="e.g., q1"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700">Question Title</label>
-                <div className="flex space-x-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Question Title</label>
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={question.title}
                     onChange={(e) => setQuestion({ ...question, title: e.target.value })}
-                    className="w-2/3 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full sm:w-2/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter question title"
                   />
                   <select
                     value={variableDropdown}
                     onChange={(e) => setVariableDropdown(e.target.value)}
-                    className="w-1/3 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select variable</option>
                     {getVariableOptions().map((opt) => (
@@ -520,19 +535,19 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                   </select>
                   <button
                     onClick={insertVariable}
-                    className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                   >
                     Insert
                   </button>
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="flex items-center text-sm font-medium text-gray-700">
                   <input
                     type="checkbox"
                     checked={question.required}
                     onChange={(e) => setQuestion({ ...question, required: e.target.checked })}
-                    className="mr-2"
+                    className="mr-2 h-4 w-4 text-yellow-400 border-gray-300 rounded focus:ring-blue-500"
                   />
                   Required
                 </label>
@@ -541,10 +556,10 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           </div>
           {question.type === "slider" && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Slider Settings</h2>
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Slider Settings</h2>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Minimum Value</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Minimum Value</label>
                   <input
                     type="number"
                     value={minValueInput}
@@ -552,12 +567,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                       setMinValueInput(e.target.value);
                       setQuestion({ ...question, minValue: Number(e.target.value) });
                     }}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g., 0"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Maximum Value</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Maximum Value</label>
                   <input
                     type="number"
                     value={maxValueInput}
@@ -565,12 +580,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                       setMaxValueInput(e.target.value);
                       setQuestion({ ...question, maxValue: Number(e.target.value) });
                     }}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g., 100"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Step</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Step</label>
                   <input
                     type="number"
                     value={stepInput}
@@ -578,12 +593,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                       setStepInput(e.target.value);
                       setQuestion({ ...question, step: Number(e.target.value) });
                     }}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g., 1"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Minimum Label</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Minimum Label</label>
                   <input
                     type="text"
                     value={minLabelInput}
@@ -591,12 +606,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                       setMinLabelInput(e.target.value);
                       setQuestion({ ...question, minLabel: e.target.value });
                     }}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g., Not at all likely"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Maximum Label</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Maximum Label</label>
                   <input
                     type="text"
                     value={maxLabelInput}
@@ -604,7 +619,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                       setMaxLabelInput(e.target.value);
                       setQuestion({ ...question, maxLabel: e.target.value });
                     }}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g., Extremely likely"
                   />
                 </div>
@@ -613,18 +628,18 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {(question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Choices</h2>
-              <div className="flex space-x-2">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Choices</h2>
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={choiceInput}
                   onChange={(e) => setChoiceInput(e.target.value)}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter choice"
                 />
                 <button
                   onClick={addChoice}
-                  className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                  className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                 >
                   Add
                 </button>
@@ -637,11 +652,11 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 {question.hasOther && <li className="text-gray-700">Other</li>}
               </ul>
               <div className="mt-4">
-                <h2 className="text-lg font-semibold mb-2">Carryforward Choices From</h2>
+                <h2 className="text-xl font-semibold text-gray-800 mb-2">Carryforward Choices From</h2>
                 <select
                   value={question.carryForwardChoicesFrom}
                   onChange={(e) => setQuestion({ ...question, carryForwardChoicesFrom: e.target.value })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">None</option>
                   {survey.questions
@@ -657,23 +672,23 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {(question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Functionalities</h2>
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Functionalities</h2>
               <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="flex items-center text-sm font-medium text-gray-700">
                   <input
                     type="checkbox"
                     checked={question.hasNone}
                     onChange={(e) => setQuestion({ ...question, hasNone: e.target.checked })}
-                    className="mr-2"
+                    className="mr-2 h-4 w-4 text-yellow-400 border-gray-300 rounded focus:ring-blue-500"
                   />
                   Add "None of the Above"
                 </label>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="flex items-center text-sm font-medium text-gray-700">
                   <input
                     type="checkbox"
                     checked={question.hasOther}
                     onChange={(e) => setQuestion({ ...question, hasOther: e.target.checked })}
-                    className="mr-2"
+                    className="mr-2 h-4 w-4 text-yellow-400 border-gray-300 rounded focus:ring-blue-500"
                   />
                   Add "Other"
                 </label>
@@ -682,25 +697,25 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {(question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown" || question.type === "text" || question.type === "file") && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Go To Logic</h2>
-              <div className="flex space-x-2">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Go To Logic</h2>
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={goToInput.choice}
                   onChange={(e) => setGoToInput({ ...goToInput, choice: e.target.value })}
-                  className="w-1/2 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full sm:w-1/2 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter choice (e.g., Option A, Other)"
                 />
                 <input
                   type="text"
                   value={goToInput.target}
                   onChange={(e) => setGoToInput({ ...goToInput, target: e.target.value })}
-                  className="w-1/2 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full sm:w-1/2 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter target question (e.g., q5, last)"
                 />
                 <button
                   onClick={addGoTo}
-                  className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                  className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                 >
                   Add
                 </button>
@@ -714,12 +729,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {(question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown" || question.type === "text" || question.type === "textarea" || question.type === "file" || question.type === "slider") && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Visible If</h2>
-              <div className="flex space-x-2">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Visible If</h2>
+              <div className="flex flex-col sm:flex-row gap-2">
                 <select
                   value={visibleIfInput.question}
                   onChange={(e) => setVisibleIfInput({ ...visibleIfInput, question: e.target.value })}
-                  className="w-1/3 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Question</option>
                   {survey.questions
@@ -733,7 +748,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 <select
                   value={visibleIfInput.value}
                   onChange={(e) => setVisibleIfInput({ ...visibleIfInput, value: e.target.value })}
-                  className="w-1/3 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Select Value</option>
                   {survey.questions
@@ -750,7 +765,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 <select
                   value={visibleIfInput.operator}
                   onChange={(e) => setVisibleIfInput({ ...visibleIfInput, operator: e.target.value })}
-                  className="w-1/3 p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="equals">Equals</option>
                   <option value="notEquals">Not Equals</option>
@@ -763,19 +778,19 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           {(question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") && (
             <>
               <div>
-                <h2 className="text-lg font-semibold mb-4">Rows</h2>
-                <div className="flex space-x-2">
+                <h2 className="text-xl font-semibold text-gray-800 mb-4">Rows</h2>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={rowInput}
                     onChange={(e) => setRowInput(e.target.value)}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter row"
                     disabled={!!question.rowsFrom}
                   />
                   <button
                     onClick={addRow}
-                    className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                     disabled={!!question.rowsFrom}
                   >
                     Add
@@ -788,11 +803,11 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 </ul>
               </div>
               <div>
-                <h2 className="text-lg font-semibold mb-2">Rows From (Carry Forward)</h2>
+                <h2 className="text-xl font-semibold text-gray-800 mb-2">Rows From (Carry Forward)</h2>
                 <select
                   value={question.rowsFrom}
                   onChange={(e) => setQuestion({ ...question, rowsFrom: e.target.value, rows: e.target.value ? [] : question.rows })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">None</option>
                   {survey.questions
@@ -807,19 +822,19 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
               {(question.type === "matrix" || question.type === "matrixtextbox") && (
                 <>
                   <div>
-                    <h2 className="text-lg font-semibold mb-4">Columns</h2>
-                    <div className="flex space-x-2">
+                    <h2 className="text-xl font-semibold text-gray-800 mb-4">Columns</h2>
+                    <div className="flex gap-2">
                       <input
                         type="text"
                         value={columnInput}
                         onChange={(e) => setColumnInput(e.target.value)}
-                        className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="Enter column"
                         disabled={!!question.columnsFrom}
                       />
                       <button
                         onClick={addColumn}
-                        className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                        className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                         disabled={!!question.columnsFrom}
                       >
                         Add
@@ -832,11 +847,11 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                     </ul>
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold mb-2">Columns From (Carry Forward)</h2>
+                    <h2 className="text-xl font-semibold text-gray-800 mb-2">Columns From (Carry Forward)</h2>
                     <select
                       value={question.columnsFrom}
                       onChange={(e) => setQuestion({ ...question, columnsFrom: e.target.value, columns: e.target.value ? [] : question.columns })}
-                      className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                      className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">None</option>
                       {survey.questions
@@ -852,11 +867,11 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
               )}
               {(question.type === "matrix" || question.type === "matrixtextbox") && (
                 <div>
-                  <h2 className="text-lg font-semibold mb-2">Cell Input Type</h2>
+                  <h2 className="text-xl font-semibold text-gray-800 mb-2">Cell Input Type</h2>
                   <select
                     value={question.cellType}
                     onChange={(e) => setQuestion({ ...question, cellType: e.target.value as "radio" | "checkbox" | "text" })}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     disabled={question.type === "matrixtextbox"}
                   >
                     <option value="radio">Radio Buttons</option>
@@ -867,10 +882,10 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
               )}
               {question.type === "matrixrating" && (
                 <div>
-                  <h2 className="text-lg font-semibold mb-4">Rating Scale Settings</h2>
+                  <h2 className="text-xl font-semibold text-gray-800 mb-4">Rating Scale Settings</h2>
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Scale Minimum</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Scale Minimum</label>
                       <input
                         type="number"
                         value={scaleMinInput}
@@ -878,12 +893,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                           setScaleMinInput(e.target.value);
                           setQuestion({ ...question, scaleMin: Number(e.target.value) });
                         }}
-                        className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="e.g., 1"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Scale Maximum</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Scale Maximum</label>
                       <input
                         type="number"
                         value={scaleMaxInput}
@@ -891,12 +906,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                           setScaleMaxInput(e.target.value);
                           setQuestion({ ...question, scaleMax: Number(e.target.value) });
                         }}
-                        className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="e.g., 5"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Scale Minimum Label</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Scale Minimum Label</label>
                       <input
                         type="text"
                         value={scaleMinLabelInput}
@@ -904,12 +919,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                           setScaleMinLabelInput(e.target.value);
                           setQuestion({ ...question, scaleMinLabel: e.target.value });
                         }}
-                        className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="e.g., Very Poor"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Scale Maximum Label</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Scale Maximum Label</label>
                       <input
                         type="text"
                         value={scaleMaxLabelInput}
@@ -917,7 +932,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                           setScaleMaxLabelInput(e.target.value);
                           setQuestion({ ...question, scaleMaxLabel: e.target.value });
                         }}
-                        className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="e.g., Excellent"
                       />
                     </div>
@@ -928,18 +943,18 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {question.type === "ranking" && (
             <div>
-              <h2 className="text-lg font-semibold mb-4">Ranking Options</h2>
-              <div className="flex space-x-2">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Ranking Options</h2>
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={rankingOptionInput}
                   onChange={(e) => setRankingOptionInput(e.target.value)}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter ranking option"
                 />
                 <button
                   onClick={addRankingOption}
-                  className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                  className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                 >
                   Add
                 </button>
@@ -954,18 +969,18 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           {question.type === "constantSum" && (
             <>
               <div>
-                <h2 className="text-lg font-semibold mb-4">Constant Sum Items</h2>
-                <div className="flex space-x-2">
+                <h2 className="text-xl font-semibold text-gray-800 mb-4">Constant Sum Items</h2>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={constantSumItemInput}
                     onChange={(e) => setConstantSumItemInput(e.target.value)}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter item"
                   />
                   <button
                     onClick={addConstantSumItem}
-                    className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                   >
                     Add
                   </button>
@@ -977,12 +992,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 </ul>
               </div>
               <div>
-                <h2 className="text-lg font-semibold mb-2">Constant Sum Total</h2>
+                <h2 className="text-xl font-semibold text-gray-800 mb-2">Constant Sum Total</h2>
                 <input
                   type="number"
                   value={question.constantSumTotal}
                   onChange={(e) => setQuestion({ ...question, constantSumTotal: Number(e.target.value) })}
-                  className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="e.g., 100"
                 />
               </div>
@@ -991,18 +1006,18 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           {question.type === "dragDrop" && (
             <>
               <div>
-                <h2 className="text-lg font-semibold mb-4">Draggable Items</h2>
-                <div className="flex space-x-2">
+                <h2 className="text-xl font-semibold text-gray-800 mb-4">Draggable Items</h2>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={draggableItemInput}
                     onChange={(e) => setDraggableItemInput(e.target.value)}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter draggable item"
                   />
                   <button
                     onClick={addDraggableItem}
-                    className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                   >
                     Add
                   </button>
@@ -1014,18 +1029,18 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
                 </ul>
               </div>
               <div>
-                <h2 className="text-lg font-semibold mb-4">Drop Targets</h2>
-                <div className="flex space-x-2">
+                <h2 className="text-xl font-semibold text-gray-800 mb-4">Drop Targets</h2>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={dropTargetInput}
                     onChange={(e) => setDropTargetInput(e.target.value)}
-                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                    className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter drop target"
                   />
                   <button
                     onClick={addDropTarget}
-                    className="bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
                   >
                     Add
                   </button>
@@ -1040,40 +1055,40 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           )}
           {question.type === "file" && (
             <div>
-              <h2 className="text-lg font-semibold mb-2">File Upload Settings</h2>
+              <h2 className="text-xl font-semibold text-gray-800 mb-2">File Upload Settings</h2>
               <p className="text-sm text-gray-600">Supported file types: JPG, PNG, MP4 (max size: 20 MB)</p>
             </div>
           )}
           <button
             onClick={addQuestion}
-            className="w-full bg-[var(--primary-color)] text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+            className="w-full max-w-xl bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
           >
             Add Question to Survey
           </button>
-          <div className="flex space-x-4 mt-6">
+          <div className="flex flex-col sm:flex-row gap-4 mt-6">
             <button
               onClick={updateSurvey}
-              className="w-1/3 bg-green-500 text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+              className="w-full sm:w-1/3 bg-green-600 text-white py-2 px-4 rounded-lg hover:bg-green-700 transition-colors"
             >
               Update Survey
             </button>
             <button
               onClick={resetPreview}
-              className="w-1/3 bg-purple-500 text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+              className="w-full sm:w-1/3 bg-purple-600 text-white py-2 px-4 rounded-lg hover:bg-purple-700 transition-colors"
             >
               Reset Preview
             </button>
             <button
               onClick={viewRespondentPreview}
-              className="w-1/3 bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-opacity-90"
+              className="w-full sm:w-1/3 bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
             >
               View Respondent Preview
             </button>
           </div>
         </div>
       </div>
-      <div className=" p-4 bg-white shadow-lg rounded-lg overflow-y-auto">
-        <h2 className="text-2xl font-bold text-[var(--primary-color)] mb-6">Survey Preview</h2>
+      <div className=" bg-white shadow-lg rounded-lg px-4 py-6 ml-5 w-1/2 ">
+        <h2 className="text-3xl font-bold text-yellow-400 mb-6">Survey Preview</h2>
         <SurveyRenderer ref={rendererRef} surveyId={surveyId} previewSurvey={survey} />
       </div>
     </div>

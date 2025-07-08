@@ -1,10 +1,22 @@
 export interface Question {
-  minLabel: any;
-  minValue: any;
-  maxLabel: any;
-  maxValue: any;
-  step: string | number | undefined;
-  type: "radiogroup" | "checkbox" | "text" | "textarea" | "matrix" | "ranking" | "constantSum" | "dragDrop" | "html" | "file";
+  minLabel?: any;
+  minValue?: any;
+  maxLabel?: any;
+  maxValue?: any;
+  step?: string | number;
+  type:
+    | "radiogroup"
+    | "checkbox"
+    | "text"
+    | "textarea"
+    | "matrix"
+    | "matrixrating"
+    | "matrixtextbox"
+    | "ranking"
+    | "constantSum"
+    | "dragDrop"
+    | "html"
+    | "file";
   name: string;
   title: string;
   required?: boolean;
@@ -15,7 +27,7 @@ export interface Question {
   columns?: string[];
   columnsFrom?: string;
   rowsFrom?: string;
-  cellType?: "radio" | "checkbox";
+  cellType?: "radio" | "checkbox" | "text";
   carryForwardChoicesFrom?: string;
   rankingOptions?: string[];
   constantSumItems?: string[];
@@ -26,6 +38,10 @@ export interface Question {
   hasOther?: boolean;
   accept?: string;
   maxSize?: number;
+  scaleMin?: number;
+  scaleMax?: number;
+  scaleMinLabel?: string;
+  scaleMaxLabel?: string;
 }
 
 export interface Survey {
@@ -72,21 +88,29 @@ export const isValidAnswer = (question: Question, answers: { [key: string]: any 
   if (question.type === "checkbox") {
     return Array.isArray(answer?.value) && answer.value.length > 0 && (!answer.value.some((a: any) => a?.value === "Other") || answer.value.some((a: any) => a?.otherText?.trim()));
   }
-  if (question.type === "radiogroup") {
+  if (question.type === "radiogroup" || question.type === "dropdown") {
     return !!answer?.value && (answer?.value !== "Other" || answer?.otherText?.trim());
   }
   if (question.type === "text" || question.type === "textarea") {
     return typeof answer?.value === "string" && answer.value.trim().length > 0;
   }
-  if (question.type === "matrix") {
+  if (question.type === "matrix" || question.type === "matrixrating") {
     if (!answer) return false;
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix", rows: undefined }, answers) : question.rows || [];
+    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: question.type, rows: undefined }, answers) : question.rows || [];
     if (question.cellType === "checkbox") {
       return rows.every((row) =>
         question.columns?.some((col) => Array.isArray(answers[`${question.name}-${row}-${col}`]?.value) && answers[`${question.name}-${row}-${col}`].value.length > 0)
       );
     }
-    return rows.every((row) => !!answers[`${question.name}-${row}`]?.value);
+    return rows.every((row) => !!answers[`${question.name}-${row}`]?.value || !!answers[`${question.name}-${row}`]);
+  }
+  if (question.type === "matrixtextbox") {
+    if (!answer) return false;
+    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrixtextbox", rows: undefined }, answers) : question.rows || [];
+    const columns = question.columnsFrom ? getDynamicChoices({ ...question, type: "matrixtextbox", columns: undefined }, answers) : question.columns || [];
+    return rows.some((row) =>
+      columns.some((col) => !!answers[`${question.name}-${row}-${col}`]?.trim())
+    );
   }
   if (question.type === "ranking") {
     return (
@@ -111,7 +135,6 @@ export const isValidAnswer = (question: Question, answers: { [key: string]: any 
       !!answer?.value &&
       typeof answer.value === "string" &&
       answer.value.length > 0 &&
-      answer.value.startsWith("data:") &&
       (answer.value.startsWith("data:image/jpeg") || answer.value.startsWith("data:image/png") || answer.value.startsWith("data:video/mp4"))
     );
   }
@@ -124,26 +147,44 @@ export const shouldShowQuestion = (
   allQuestions: Question[],
   currentIndex: number
 ): boolean => {
-  if (!question.visibleIf) return true;
+  if (!question.visibleIf) {
+    console.log(`Question ${question.name} has no visibleIf, showing by default`);
+    return true;
+  }
 
   const { question: refQuestion, value: refValue, operator } = question.visibleIf;
   const refAnswer = answers[refQuestion];
 
-  if (!refAnswer) return false;
+  if (!refAnswer) {
+    console.log(`No answer for refQuestion ${refQuestion} in question ${question.name}`);
+    return false;
+  }
+
+  if (!allQuestions || !Array.isArray(allQuestions)) {
+    console.warn(`Invalid allQuestions for visibleIf check on ${question.name}`);
+    return false;
+  }
 
   const refQuestionObj = allQuestions.find((q) => q.name === refQuestion);
-  if (!refQuestionObj) return false;
+  if (!refQuestionObj) {
+    console.warn(`Reference question ${refQuestion} not found for ${question.name}`);
+    return false;
+  }
 
   let answerValue: string | undefined;
-  if (refQuestionObj.type === "radiogroup") {
+  if (refQuestionObj.type === "radiogroup" || refQuestionObj.type === "dropdown") {
     answerValue = refAnswer?.value === "Other" ? refAnswer?.otherText : refAnswer?.value;
   } else if (refQuestionObj.type === "checkbox") {
-    if (Array.isArray(refAnswer?.value)) {
-      answerValue = refAnswer.value.some((a: any) => a?.value === "Other") ? refAnswer.value.find((a: any) => a?.value === "Other")?.otherText : refAnswer.value[0]?.value;
+    if (Array.isArray(refAnswer)) {
+      answerValue = refAnswer.some((a: any) => a?.value === "Other")
+        ? refAnswer.find((a: any) => a?.value === "Other")?.otherText
+        : refAnswer[0]?.value;
     }
   } else {
-    answerValue = refAnswer?.value;
+    answerValue = refAnswer?.value || refAnswer;
   }
+
+  console.log(`Question ${question.name}: refQuestion=${refQuestion}, answerValue=${answerValue}, refValue=${refValue}, operator=${operator}`);
 
   if (operator === "valueExists") {
     return !!answerValue;
@@ -156,8 +197,8 @@ export const shouldShowQuestion = (
   if (operator === "notEquals") {
     return answerValue !== refValue;
   }
-  if (operator === "contains" && Array.isArray(refAnswer?.value)) {
-    return refAnswer.value.some((a: any) => (a?.value === "Other" ? a?.otherText : a?.value) === refValue);
+  if (operator === "contains" && Array.isArray(refAnswer)) {
+    return refAnswer.some((a: any) => (a?.value === "Other" ? a?.otherText : a?.value) === refValue);
   }
   return false;
 };

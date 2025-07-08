@@ -16,13 +16,10 @@ export default function Home() {
   }, [searchParams]);
 
   return (
-    <div className="min-h-screen bg-gray-100 p-4">
-      <div className="max-w-5xl ">
-        <div>
-          <SurveyCreator surveyId={surveyId} />
-          <SurveyRenderer surveyId={surveyId} />
-        </div>
-      </div>
+    <div>
+      <SurveyCreator surveyId={surveyId} />
+      <SurveyRenderer surveyId={surveyId} />
     </div>
+
   );
 }
