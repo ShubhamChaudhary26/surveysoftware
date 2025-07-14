@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from "react";
@@ -23,6 +24,9 @@ interface Question {
   columns?: string[];
   columnsFrom?: string;
   rowsFrom?: string;
+  carryForwardSelectedFrom?: string;
+  carryForwardUnselectedFrom?: string;
+  carryForwardChoicesFrom?: string;
   choicesPerCell?: string[];
   rankingOptions?: string[];
   constantSumItems?: string[];
@@ -31,7 +35,7 @@ interface Question {
   dropTargets?: string[];
   cellType?: "radio" | "checkbox";
   hasOther?: boolean;
-  carryForwardChoicesFrom?: string;
+  hasNone?: boolean;
   allowFileUpload?: boolean;
   accept?: string;
   maxSize?: number;
@@ -66,41 +70,63 @@ interface SurveyRendererRef {
 }
 
 // Utility functions
-const resolveVariables = (text: string, answers: { [key: string]: any }): string => {
+const resolveVariables = (text: string, answers: { [key: string]: any }, questions: Question[], otherText: { [key: string]: string }): string => {
   try {
     console.log("Resolving variables in text:", text, "with answers:", JSON.stringify(answers, null, 2));
-    return text.replace(/\{([^}]+)\}/g, (_, key) => {
-      const qName = key.trim();
+    return text.replace(/\{([^}]+)\}/g, (match, variable) => {
+      const [qName, choice] = variable.split(":");
+      const question = questions.find((q) => q.name === qName);
+      if (!question) {
+        console.warn(`Question not found for variable: ${variable}`);
+        return match;
+      }
+
       const answer = answers[qName];
-      console.log(`Processing variable {${qName}}:`, answer);
-
-      if (!answer) {
-        console.log(`No answer for ${qName}, returning empty string`);
-        return "";
+      if (choice) {
+        if (choice === "unselected") {
+          let choices = question.choices || [];
+          if (question.carryForwardChoicesFrom || question.carryForwardUnselectedFrom) {
+            const refQuestion = questions.find((rq) => rq.name === (question.carryForwardChoicesFrom || question.carryForwardUnselectedFrom));
+            if (refQuestion?.choices) {
+              choices = [...refQuestion.choices];
+            } else {
+              console.warn(`No choices found for referenced question: ${question.carryForwardChoicesFrom || question.carryForwardUnselectedFrom}`);
+              return match;
+            }
+          }
+          let selectedChoices: string[] = [];
+          if (question.type === "checkbox") {
+            selectedChoices = (answer || []).map((a: any) => (typeof a === "object" ? a.value : a)).filter(Boolean);
+          } else if (question.type === "radiogroup" || question.type === "dropdown") {
+            selectedChoices = answer && (typeof answer === "object" ? answer.value : answer) ? [answer.value || answer] : [];
+          }
+          const unselectedChoices = choices.filter((c) => !selectedChoices.includes(c));
+          console.log(`Resolved {${variable}}:`, unselectedChoices);
+          return unselectedChoices.length > 0 ? unselectedChoices.join(", ") : "None";
+        }
+        if (choice === "Other" && question.hasOther) {
+          console.log(`Resolved {${variable}}:`, otherText[qName] || "Other");
+          return otherText[qName] || "Other";
+        }
+        if (choice === "None of the Above" && question.hasNone) {
+          console.log(`Resolved {${variable}}:`, answer?.includes(choice) ? choice : "");
+          return answer?.includes(choice) ? choice : "";
+        }
+        console.log(`Resolved {${variable}}:`, answer === choice || (Array.isArray(answer) && answer.includes(choice)) ? choice : "");
+        return answer === choice || (Array.isArray(answer) && answer.includes(choice)) ? choice : "";
       }
 
-      if (Array.isArray(answer)) {
-        const resolved = answer
-          .map((item: any) => (typeof item === "object" && item ? item.otherText || item.value || item.filename || item : item))
-          .filter(Boolean)
-          .join(", ");
-        console.log(`Resolved array for ${qName}:`, resolved);
-        return resolved;
+      if (question.type === "checkbox") {
+        const result = (answer || []).map((a: any) => (a === "Other" ? otherText[qName] || "Other" : a)).filter(Boolean).join(", ");
+        console.log(`Resolved {${qName}}:`, result);
+        return result;
       }
-
-      if (typeof answer === "object") {
-        if (answer instanceof File) {
-          console.log(`Resolved file for ${qName}:`, answer.name);
-          return answer.name;
-        }
-        if (answer.filename) {
-          console.log(`Resolved file for ${qName}:`, answer.filename);
-          return answer.filename;
-        }
-        if (answer.otherText || answer.value) {
-          console.log(`Resolved other/value for ${qName}:`, answer.otherText || answer.value);
-          return answer.otherText || answer.value;
-        }
+      if (question.type === "radiogroup" || question.type === "dropdown") {
+        const result = answer === "Other" ? otherText[qName] || "Other" : answer || "";
+        console.log(`Resolved {${qName}}:`, result);
+        return result;
+      }
+      if (question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") {
         const matrixAnswers = Object.keys(answers)
           .filter((k) => k.startsWith(`${qName}-`))
           .map((k) => {
@@ -116,9 +142,13 @@ const resolveVariables = (text: string, answers: { [key: string]: any }): string
         console.log(`Resolved matrix for ${qName}:`, resolvedMatrix);
         return resolvedMatrix;
       }
-
-      const resolved = answer.toString();
-      console.log(`Resolved simple value for ${qName}:`, resolved);
+      if (question.type === "file" || question.allowFileUpload) {
+        const result = answer instanceof File ? answer.name : answer?.filename || "";
+        console.log(`Resolved file for ${qName}:`, result);
+        return result;
+      }
+      const resolved = typeof answer === "string" ? answer : JSON.stringify(answer) || "";
+      console.log(`Resolved {${qName}}:`, resolved);
       return resolved;
     });
   } catch (error) {
@@ -127,26 +157,89 @@ const resolveVariables = (text: string, answers: { [key: string]: any }): string
   }
 };
 
-const getDynamicChoices = (question: Question, answers: { [key: string]: any }): string[] => {
+const getDynamicChoices = (question: Question, answers: { [key: string]: any }, questions: Question[]): string[] => {
   try {
-    if (question.rowsFrom || question.columnsFrom || question.carryForwardChoicesFrom) {
-      const sourceQuestionName = question.rowsFrom || question.columnsFrom || question.carryForwardChoicesFrom;
+    if (question.carryForwardChoicesFrom) {
+      const sourceQuestion = questions.find((q) => q.name === question.carryForwardChoicesFrom);
+      if (!sourceQuestion || !sourceQuestion.choices) {
+        console.warn(`No choices found for carryForwardChoicesFrom: ${question.carryForwardChoicesFrom}`);
+        return question.choices || [];
+      }
+      const choices = [...sourceQuestion.choices];
+      console.log(`Choices for ${question.name} from ${question.carryForwardChoicesFrom}:`, choices);
+      return choices;
+    }
+
+    if (question.carryForwardUnselectedFrom) {
+      const sourceQuestion = questions.find((q) => q.name === question.carryForwardUnselectedFrom);
+      const sourceAnswer = answers[question.carryForwardUnselectedFrom];
+      if (!sourceQuestion || !sourceQuestion.choices || !sourceAnswer) {
+        console.warn(`No valid response or choices for carryForwardUnselectedFrom: ${question.carryForwardUnselectedFrom}`);
+        return question.choices || [];
+      }
+      let choices = [...sourceQuestion.choices];
+      let selectedChoices: string[] = [];
+      if (sourceQuestion.type === "checkbox") {
+        selectedChoices = (sourceAnswer || []).map((a: any) => (typeof a === "object" ? a.value : a)).filter(Boolean);
+      } else if (sourceQuestion.type === "radiogroup" || sourceQuestion.type === "dropdown") {
+        selectedChoices = sourceAnswer && (typeof sourceAnswer === "object" ? sourceAnswer.value : sourceAnswer) ? [sourceAnswer.value || sourceAnswer] : [];
+      }
+      const unselectedChoices = choices.filter((c) => !selectedChoices.includes(c));
+      console.log(
+        `Unselected choices for ${question.name} from ${question.carryForwardUnselectedFrom}:`,
+        unselectedChoices,
+        `based on response:`,
+        sourceAnswer
+      );
+      return unselectedChoices;
+    }
+
+    if (question.carryForwardSelectedFrom) {
+      const sourceQuestion = questions.find((q) => q.name === question.carryForwardSelectedFrom);
+      const sourceAnswer = answers[question.carryForwardSelectedFrom];
+      if (!sourceQuestion || !sourceAnswer) {
+        console.warn(`No valid response or source question for carryForwardSelectedFrom: ${question.carryForwardSelectedFrom}`);
+        return question.choices || [];
+      }
+      let selectedChoices: string[] = [];
+      if (sourceQuestion.type === "checkbox") {
+        selectedChoices = (sourceAnswer || []).map((a: any) => (typeof a === "object" ? a.value : a)).filter(Boolean);
+      } else if (sourceQuestion.type === "radiogroup" || sourceQuestion.type === "dropdown") {
+        selectedChoices = sourceAnswer && (typeof sourceAnswer === "object" ? sourceAnswer.value : sourceAnswer) ? [sourceAnswer.value || sourceAnswer] : [];
+      }
+      console.log(
+        `Selected choices for ${question.name} from ${question.carryForwardSelectedFrom}:`,
+        selectedChoices,
+        `based on response:`,
+        sourceAnswer
+      );
+      return selectedChoices;
+    }
+
+    if (question.rowsFrom || question.columnsFrom) {
+      const sourceQuestionName = question.rowsFrom || question.columnsFrom;
+      const sourceQuestion = questions.find((q) => q.name === sourceQuestionName);
       const sourceAnswer = answers[sourceQuestionName];
       console.log(`Getting dynamic choices for ${question.name} from ${sourceQuestionName}:`, sourceAnswer);
-      if (Array.isArray(sourceAnswer)) {
-        const choices = sourceAnswer
-          .filter((item: any) => typeof item === "string" || (item && typeof item === "object" && (item.value || item.filename || item.name)))
-          .map((item: any) => (typeof item === "string" ? item : item.otherText || item.value || item.filename || item.name));
-        const uniqueChoices = [...new Set(choices)];
-        console.log(`Dynamic choices for ${question.name}:`, uniqueChoices);
-        return uniqueChoices;
+      if (!sourceQuestion || !sourceAnswer) {
+        console.warn(`No valid response or source question for ${sourceQuestionName}`);
+        return [];
       }
-      const choice = sourceAnswer && typeof sourceAnswer === "object" && (sourceAnswer.value || sourceAnswer.filename || sourceAnswer.name)
-        ? [sourceAnswer.otherText || sourceAnswer.value || sourceAnswer.filename || sourceAnswer.name]
-        : [];
-      console.log(`Dynamic choice for ${question.name}:`, choice);
-      return choice;
+      let choices: string[] = [];
+      if (sourceQuestion.type === "checkbox") {
+        choices = (sourceAnswer || []).map((a: any) => (typeof a === "object" ? a.value || a.otherText : a)).filter(Boolean);
+      } else if (sourceQuestion.type === "radiogroup" || sourceQuestion.type === "dropdown") {
+        choices = sourceAnswer && (typeof sourceAnswer === "object" ? [sourceAnswer.value || sourceAnswer.otherText] : [sourceAnswer]).filter(Boolean);
+      } else if (sourceQuestion.type === "file" || sourceQuestion.allowFileUpload) {
+        choices = sourceAnswer && (sourceAnswer instanceof File ? [sourceAnswer.name] : [sourceAnswer.filename]).filter(Boolean);
+      } else {
+        choices = Array.isArray(sourceAnswer) ? sourceAnswer.filter(Boolean) : sourceAnswer ? [sourceAnswer] : [];
+      }
+      const uniqueChoices = [...new Set(choices)];
+      console.log(`Dynamic choices for ${question.name}:`, uniqueChoices);
+      return uniqueChoices;
     }
+
     const choices = (
       question.choices ||
       question.rows ||
@@ -167,17 +260,22 @@ const getDynamicChoices = (question: Question, answers: { [key: string]: any }):
   }
 };
 
-const isValidAnswer = (question: Question, answers: { [key: string]: any }): boolean => {
+const isValidAnswer = (question: Question, answers: { [key: string]: any }, questions: Question[], otherText: { [key: string]: string }): boolean => {
+  if (!questions || questions.length === 0) {
+    console.warn("No questions provided for validation");
+    return false;
+  }
+
   const answer = answers[question.name];
   console.log(`Validating answer for ${question.name}:`, answer);
   if (question.type === "checkbox") {
-    return Array.isArray(answer) && answer.length > 0;
+    return Array.isArray(answer) && answer.length > 0 && (answer.includes("Other") ? !!otherText[question.name]?.trim() : true);
   }
   if (question.type === "radiogroup" || question.type === "dropdown") {
-    return !!answer && typeof answer === "string";
+    return !!answer && (answer === "Other" ? !!otherText[question.name]?.trim() : true);
   }
   if (question.type === "matrix") {
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix" }, answers) : question.rows || [];
+    const rows = getDynamicChoices({ ...question, type: "matrix", columns: undefined }, answers, questions);
     return rows.some((row) =>
       Object.keys(answers).some((key) => {
         if (key.startsWith(`${question.name}-${row}`)) {
@@ -191,13 +289,13 @@ const isValidAnswer = (question: Question, answers: { [key: string]: any }): boo
     );
   }
   if (question.type === "matrixrating") {
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrixrating" }, answers) : question.rows || [];
+    const rows = getDynamicChoices({ ...question, type: "matrixrating", columns: undefined }, answers, questions);
     return rows.every((row) => !!answers[`${question.name}-${row}`]);
   }
   if (question.type === "matrixtextbox") {
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrixtextbox" }, answers) : question.rows || [];
-    const columns = question.columnsFrom ? getDynamicChoices({ ...question, type: "matrixtextbox" }, answers) : question.columns || [];
-    return rows.every((row) =>
+    const rows = getDynamicChoices({ ...question, type: "matrixtextbox", columns: undefined }, answers, questions);
+    const columns = getDynamicChoices({ ...question, type: "matrixtextbox", rows: undefined }, answers, questions);
+    return rows.some((row) =>
       columns.some((col) => !!answers[`${question.name}-${row}-${col}`]?.trim())
     );
   }
@@ -317,107 +415,104 @@ const SurveyRenderer = forwardRef<SurveyRendererRef, SurveyRendererProps>(
         setOtherText({});
         setValidationErrors({});
         setIsSubmitted(false);
+        console.log("Survey reset - tempAnswers:", tempAnswers);
       },
     }));
 
-const saveAllAnswersToBackend = async () => {
-  try {
-    const effectiveSurveyId = propSurveyId || (params.surveyId as string);
-    if (!effectiveSurveyId) {
-      throw new Error("Survey ID is missing or undefined");
-    }
-    if (!survey) {
-      throw new Error("No survey loaded");
-    }
+    const saveAllAnswersToBackend = async () => {
+      try {
+        const effectiveSurveyId = propSurveyId || (params.surveyId as string);
+        if (!effectiveSurveyId) throw new Error("Survey ID is missing");
+        if (!survey) throw new Error("No survey loaded");
 
-    const answers = { ...tempAnswers };
-    console.log("Prepared answers for submission:", JSON.stringify(answers, null, 2));
+        const answers = { ...tempAnswers };
+        console.log('Prepared answers:', JSON.stringify(answers, null, 2));
 
-    Object.keys(otherText).forEach((qName) => {
-      const question = survey.questions.find((q) => q.name === qName);
-      if (!question || !otherText[qName]?.trim()) return;
+        Object.keys(otherText).forEach((qName) => {
+          const question = survey.questions.find((q) => q.name === qName);
+          if (!question || !otherText[qName]?.trim()) return;
+          if (question.type === "checkbox" && Array.isArray(tempAnswers[qName])) {
+            answers[qName] = tempAnswers[qName].map((a: any) =>
+              a === "Other" ? { value: "Other", otherText: otherText[qName] } : a
+            );
+          } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[qName] === "Other") {
+            answers[qName] = { value: "Other", otherText: otherText[qName] };
+          }
+        });
 
-      if (question.type === "checkbox" && Array.isArray(tempAnswers[qName])) {
-        answers[qName] = tempAnswers[qName].map((a: string) =>
-          a === "Other" ? { value: "Other", otherText: otherText[qName] } : a
-        );
-      } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[qName] === "Other") {
-        answers[qName] = { value: "Other", otherText: otherText[qName] };
-      }
-    });
+        const formData = new FormData();
+        formData.append("surveyId", effectiveSurveyId);
+        formData.append("respondentId", respondentId);
 
-    const formData = new FormData();
-    formData.append("surveyId", effectiveSurveyId);
-    formData.append("respondentId", respondentId);
-    const nonFileAnswers: { [key: string]: any } = {};
-    survey.questions.forEach((question, index) => {
-      const questionNumber = `Q${index + 1}`;
-      if ((question.allowFileUpload || question.type === "file") && answers[question.name] instanceof File) {
-        console.log(`Appending file for ${question.name}, questionNumber: ${questionNumber}`);
-        formData.append(question.name, answers[question.name]);
-        formData.append(`questionNumber_${question.name}`, questionNumber);
-      } else {
-        nonFileAnswers[question.name] = answers[question.name];
-      }
-    });
-    formData.append("answers", JSON.stringify(nonFileAnswers));
+        const nonFileAnswers: { [key: string]: any } = { ...answers };
+        survey.questions.forEach((question, index) => {
+          const questionNumber = `Q${index + 1}`;
+          if ((question.allowFileUpload || question.type === "file") && answers[question.name] instanceof File) {
+            console.log(`Appending file for ${question.name}: ${answers[question.name].name}`);
+            formData.append(question.name, answers[question.name]);
+            formData.append(`questionNumber_${question.name}`, questionNumber);
+            delete nonFileAnswers[question.name];
+          }
+        });
 
-    console.log("Sending FormData to backend:", {
-      surveyId: effectiveSurveyId,
-      respondentId,
-      questionNumbers: Object.fromEntries(formData.entries()),
-      nonFileAnswers,
-      files: Object.keys(answers).filter((k) => answers[k] instanceof File),
-    });
+        formData.append("answers", JSON.stringify(nonFileAnswers));
+        console.log('FormData payload:', {
+          surveyId: effectiveSurveyId,
+          respondentId,
+          answers: nonFileAnswers,
+          files: Object.keys(answers).filter((k) => answers[k] instanceof File),
+        });
 
-    const response = await fetch(`${BACKEND_URL}/api/responses`, {
-      method: "POST",
-      body: formData,
-      signal: AbortSignal.timeout(10000),
-    });
+        const response = await fetch(`${BACKEND_URL}/api/responses`, {
+          method: "POST",
+          body: formData,
+          signal: AbortSignal.timeout(10000),
+        });
 
-    const responseData = await response.json().catch(() => ({}));
-    console.log("Backend response:", JSON.stringify(responseData, null, 2));
-
-    if (!response.ok) {
-      console.error("Backend error:", {
-        status: response.status,
-        statusText: response.statusText,
-        data: responseData,
-      });
-      throw new Error(responseData.error || responseData.details || `HTTP error ${response.status}: ${response.statusText}`);
-    }
-
-    setTempAnswers((prev) => {
-      const updated = { ...prev };
-      survey.questions.forEach((q) => {
-        if ((q.allowFileUpload || q.type === "file") && responseData.response?.answers?.[q.name]) {
-          updated[q.name] = responseData.response.answers[q.name];
+        const responseData = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          console.error('Backend error:', {
+            status: response.status,
+            statusText: response.statusText,
+            error: responseData.error || 'Unknown error',
+          });
+          throw new Error(responseData.error || `HTTP error ${response.status}`);
         }
-      });
-      return updated;
-    });
 
-    const refreshResponses = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    });
-    if (refreshResponses.ok) {
-      const data = await refreshResponses.json();
-      setResponses(data);
-    }
+        console.log('Backend response:', responseData);
+        setTempAnswers((prev) => {
+          const updated = { ...prev };
+          survey.questions.forEach((q) => {
+            if ((q.allowFileUpload || q.type === "file") && responseData.response?.answers?.[q.name]) {
+              updated[q.name] = responseData.response.answers[q.name];
+            }
+          });
+          return updated;
+        });
 
-    console.log("Successfully saved responses:", responseData);
-    return true;
-  } catch (error: any) {
-    console.error("Submission error:", {
-      message: error.message,
-      stack: error.stack,
-      payload: JSON.stringify({ surveyId: propSurveyId || params.surveyId, respondentId, answers: tempAnswers }, null, 2),
-    });
-    throw new Error(`Failed to submit survey: ${error.message}`);
-  }
-};
+        const refreshResponses = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (refreshResponses.ok) {
+          const data = await refreshResponses.json();
+          setResponses(data);
+          console.log('Refreshed responses:', data);
+        } else {
+          console.error('Failed to refresh responses:', refreshResponses.status);
+        }
+
+        return true;
+      } catch (error: any) {
+        console.error('Submission error:', {
+          message: error.message,
+          stack: error.stack,
+          payload: JSON.stringify({ surveyId: propSurveyId || params.surveyId, respondentId, answers: tempAnswers }, null, 2),
+        });
+        throw new Error(`Failed to submit survey: ${error.message}`);
+      }
+    };
+
     const handleTempAnswerChange = (questionName: string, value: any, isOther: boolean = false, isFile: boolean = false) => {
       const question = survey?.questions.find((q) => q.name === questionName.split("-")[0]);
       if (!question) {
@@ -563,7 +658,7 @@ const saveAllAnswersToBackend = async () => {
     };
 
     const handleQuestionSubmit = (question: Question) => {
-      if (question.required && !isValidAnswer(question, tempAnswers)) {
+      if (question.required && !isValidAnswer(question, tempAnswers, survey?.questions || [], otherText)) {
         const errorMessage =
           question.type === "checkbox"
             ? Array.isArray(tempAnswers[question.name]) && tempAnswers[question.name].includes("Other") && !otherText[question.name]?.trim()
@@ -618,9 +713,7 @@ const saveAllAnswersToBackend = async () => {
         rows.forEach((row) => {
           columns.forEach((col) => {
             const key = `${question.name}-${row}-${col}`;
-            if (tempAnswers[key]) {
-              finalAnswer[key] = tempAnswers[key];
-            }
+            finalAnswer[key] = tempAnswers[key] || "";
           });
         });
       } else if (otherText[question.name]?.trim() && (question.type === "checkbox" || question.type === "radiogroup" || question.type === "dropdown")) {
@@ -654,7 +747,7 @@ const saveAllAnswersToBackend = async () => {
       const invalidQuestions: { name: string; error: string }[] = [];
       survey.questions.forEach((question) => {
         const isVisible = getVisibleQuestions(tempAnswers).some((q) => q.name === question.name);
-        if (question.required && isVisible && !isValidAnswer(question, tempAnswers)) {
+        if (question.required && isVisible && !isValidAnswer(question, tempAnswers, survey.questions, otherText)) {
           let errorMessage = "";
           if (question.type === "checkbox") {
             if (Array.isArray(tempAnswers[question.name]) && tempAnswers[question.name].includes("Other") && !otherText[question.name]?.trim()) {
@@ -728,6 +821,7 @@ const saveAllAnswersToBackend = async () => {
       setOtherText({});
       setValidationErrors({});
       setIsSubmitted(false);
+      console.log("Survey reset - tempAnswers:", tempAnswers);
     };
 
     const handleBackToCreator = () => {
@@ -746,7 +840,7 @@ const saveAllAnswersToBackend = async () => {
     };
 
     const renderQuestionText = (text: string) => {
-      const resolvedText = resolveVariables(text, tempAnswers);
+      const resolvedText = resolveVariables(text, tempAnswers, survey?.questions || [], otherText);
       console.log(`Rendering question text: ${text} -> ${resolvedText}`);
       return resolvedText;
     };
@@ -787,32 +881,35 @@ const saveAllAnswersToBackend = async () => {
         return entries.length > 0 ? entries.join(", ") : "Not answered";
       }
       if (question.type === "ranking" || question.type === "constantSum") {
-        const entries = Object.entries(answers || {});
+        const entries = Object.entries(answers[question.name] || {});
         if (entries.length === 0) return "Not answered";
         return entries.map(([key, value]) => `${key}: ${value}`).join(", ");
       }
       if (question.type === "checkbox") {
-        if (!Array.isArray(answers) || answers.length === 0) return "Not answered";
-        return answers
+        if (!Array.isArray(answers[question.name]) || answers[question.name].length === 0) return "Not answered";
+        return answers[question.name]
           .map((a: any) => (typeof a === "object" && a.value === "Other" ? a.otherText || "Other" : a))
           .filter(Boolean)
           .join(", ");
       }
       if (question.type === "radiogroup" || question.type === "dropdown") {
-        if (!answers) return "Not answered";
-        return typeof answers === "object" && answers.value === "Other" ? answers.otherText || "Other" : answers;
+        const answer = answers[question.name];
+        if (!answer) return "Not answered";
+        return typeof answer === "object" && answer.value === "Other" ? answer.otherText || "Other" : answer;
       }
       if (question.type === "dragDrop") {
-        if (!Array.isArray(answers) || answers.length === 0) return "Not answered";
-        return answers.map((a: any) => a?.item || a || "None").join(", ");
+        if (!Array.isArray(answers[question.name]) || answers[question.name].length === 0) return "Not answered";
+        return answers[question.name].map((a: any) => a?.item || a || "None").join(", ");
       }
       if (question.type === "slider") {
-        return answers ? answers.toString() : "Not answered";
+        return answers[question.name] ? answers[question.name].toString() : "Not answered";
       }
       if (question.type === "file" || question.allowFileUpload) {
-        return answers instanceof File ? answers.name : answers?.filename || "Not answered";
+        const answer = answers[question.name];
+        return answer instanceof File ? answer.name : answer?.filename || "Not answered";
       }
-      return typeof answers === "string" ? answers : JSON.stringify(answers);
+      const answer = answers[question.name];
+      return typeof answer === "string" ? answer : JSON.stringify(answer) || "Not answered";
     };
 
     const getColumns = (question: Question): string[] => {
@@ -827,7 +924,9 @@ const saveAllAnswersToBackend = async () => {
           );
         }
       } else {
-        columns = getDynamicChoices({ ...question, rows: undefined }, tempAnswers);
+        columns = question.columns?.length
+          ? question.columns
+          : getDynamicChoices({ ...question, rows: undefined }, tempAnswers, survey?.questions || []);
       }
       if (columns.length === 0) {
         console.warn(`No columns defined for ${question.name}, using default columns`);
@@ -838,7 +937,9 @@ const saveAllAnswersToBackend = async () => {
     };
 
     const getRows = (question: Question): string[] => {
-      const rows = getDynamicChoices({ ...question, columns: undefined }, tempAnswers);
+      const rows = question.rows?.length
+        ? question.rows
+        : getDynamicChoices({ ...question, columns: undefined }, tempAnswers, survey?.questions || []);
       if (rows.length === 0) {
         console.warn(`No rows defined for ${question.name}, using default rows`);
         return ["Row1"];
@@ -890,7 +991,7 @@ const saveAllAnswersToBackend = async () => {
     if (isSubmitted) {
       const visibleQuestions = getVisibleQuestions(tempAnswers);
       return (
-        <div className="p-4  ">
+        <div className="p-4">
           <h2 className="text-2xl font-bold text-[var(--primary-color)] mb-4">{renderQuestionText(survey.title)}</h2>
           <p className="text-gray-600 mb-6">{renderQuestionText(survey.description)}</p>
           <div className="text-gray-500 mb-4 text-center">Thank you for completing the survey!</div>
@@ -920,7 +1021,8 @@ const saveAllAnswersToBackend = async () => {
                     {Object.keys(response.answers)
                       .map((key) => {
                         const question = survey.questions.find((q) => key.startsWith(q.name));
-                        return `${key}: ${renderAnswer(question!, response.answers)}`;
+                        if (!question) return `${key}: Not found`;
+                        return `${question.title || key}: ${renderAnswer(question, response.answers)}`;
                       })
                       .join(", ")}
                   </p>
@@ -960,17 +1062,20 @@ const saveAllAnswersToBackend = async () => {
           const questionNumber = `Q${index + 1}`;
           const columns = getColumns(question);
           const rows = getRows(question);
-          const ratingScale = question.type === "matrixrating" 
-            ? Array.from({ length: (question.maxValue || 5) - (question.minValue || 1) + 1 }, 
-                (_, i) => (question.minValue || 1) + i
-              ).map(String)
-            : [];
+          console.log(`Rendering question ${question.name} (${questionNumber}, ${question.type}), rows:`, rows, `columns:`, columns);
 
           return (
             <div key={question.name} className="mb-6 p-6 bg-white rounded-lg shadow-md">
               <h3 className="text-lg font-semibold text-[var(--primary-color)] mb-2">
                 {questionNumber}: {renderQuestionText(question.title)}
                 {question.required && <span className="text-red-500 ml-1">*</span>}
+                {(question.rowsFrom || question.columnsFrom) && (
+                  <span className="text-sm text-gray-600 ml-2">
+                    ({question.rowsFrom && `Rows from: ${question.rowsFrom}`}
+                    {question.rowsFrom && question.columnsFrom && ", "}
+                    {question.columnsFrom && `Columns from: ${question.columnsFrom}`})
+                  </span>
+                )}
               </h3>
               {validationErrors[question.name] && (
                 <p className="text-red-500 text-sm mb-2">{validationErrors[question.name]}</p>
@@ -984,21 +1089,19 @@ const saveAllAnswersToBackend = async () => {
                     className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
                   >
                     <option value="">Select an option</option>
-                    {getDynamicChoices(question, tempAnswers)
+                    {getDynamicChoices(question, tempAnswers, survey?.questions || [])
                       .filter(
                         (choice) =>
                           !(question.hasOther && choice === "Other") &&
-                          !(question.carryForwardChoicesFrom && choice === "None of the Above")
+                          !(question.hasNone && choice === "None of the Above")
                       )
                       .map((choice, choiceIndex) => (
                         <option key={`${question.name}-${choice}-${choiceIndex}`} value={choice}>
                           {choice}
                         </option>
                       ))}
+                    {question.hasNone && <option value="None of the Above">None of the Above</option>}
                     {question.hasOther && <option value="Other">Other</option>}
-                    {question.hasOther && question.carryForwardChoicesFrom && (
-                      <option value="None of the Above">None of the Above</option>
-                    )}
                   </select>
                   {question.hasOther && tempAnswers[question.name] === "Other" && (
                     <input
@@ -1013,8 +1116,12 @@ const saveAllAnswersToBackend = async () => {
               )}
               {question.type === "radiogroup" && (
                 <div className="mt-4 space-y-3">
-                  {getDynamicChoices(question, tempAnswers)
-                    .filter((choice) => !(question.hasOther && choice === "Other"))
+                  {getDynamicChoices(question, tempAnswers, survey?.questions || [])
+                    .filter(
+                      (choice) =>
+                        !(question.hasOther && choice === "Other") &&
+                        !(question.hasNone && choice === "None of the Above")
+                      )
                     .map((choice, choiceIndex) => (
                       <div key={`${question.name}-${choice}-${choiceIndex}`} className="flex flex-col">
                         <label className="flex items-center">
@@ -1030,6 +1137,21 @@ const saveAllAnswersToBackend = async () => {
                         </label>
                       </div>
                     ))}
+                  {question.hasNone && (
+                    <div className="flex flex-col">
+                      <label className="flex items-center">
+                        <input
+                          type="radio"
+                          name={question.name}
+                          value="None of the Above"
+                          checked={tempAnswers[question.name] === "None of the Above"}
+                          onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
+                          className="mr-2 h-4 w-4"
+                        />
+                        <span className="text-gray-700">None of the Above</span>
+                      </label>
+                    </div>
+                  )}
                   {question.hasOther && (
                     <div className="flex flex-col">
                       <label className="flex items-center">
@@ -1043,7 +1165,7 @@ const saveAllAnswersToBackend = async () => {
                         />
                         <span className="text-gray-700">Other</span>
                       </label>
-                      {question.hasOther && tempAnswers[question.name] === "Other" && (
+                      {tempAnswers[question.name] === "Other" && (
                         <input
                           type="text"
                           value={otherText[question.name] || ""}
@@ -1058,8 +1180,12 @@ const saveAllAnswersToBackend = async () => {
               )}
               {question.type === "checkbox" && (
                 <div className="mt-4 space-y-3">
-                  {getDynamicChoices(question, tempAnswers)
-                    .filter((choice) => !(question.hasOther && choice === "Other") && choice !== "None of the Above")
+                  {getDynamicChoices(question, tempAnswers, survey?.questions || [])
+                    .filter(
+                      (choice) =>
+                        !(question.hasOther && choice === "Other") &&
+                        !(question.hasNone && choice === "None of the Above")
+                      )
                     .map((choice, choiceIndex) => (
                       <div key={`${question.name}-${choice}-${choiceIndex}`} className="flex flex-col">
                         <label className="flex items-center">
@@ -1075,6 +1201,21 @@ const saveAllAnswersToBackend = async () => {
                         </label>
                       </div>
                     ))}
+                  {question.hasNone && (
+                    <div className="flex flex-col">
+                      <label className="flex items-center">
+                        <input
+                          type="checkbox"
+                          name={question.name}
+                          value="None of the Above"
+                          checked={Array.isArray(tempAnswers[question.name]) && tempAnswers[question.name].includes("None of the Above")}
+                          onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
+                          className="mr-2 h-4 w-4"
+                        />
+                        <span className="text-gray-700">None of the Above</span>
+                      </label>
+                    </div>
+                  )}
                   {question.hasOther && (
                     <div className="flex flex-col">
                       <label className="flex items-center">
@@ -1125,15 +1266,29 @@ const saveAllAnswersToBackend = async () => {
                   </div>
                   <input
                     type="range"
-                    min={question.minValue || 0}
-                    max={question.maxValue || 100}
-                    step={question.step || 1}
-                    value={tempAnswers[question.name] || question.minValue || 0}
-                    onChange={(e) => handleTempAnswerChange(question.name, e.target.value)}
+                    min={question.minValue ?? 0}
+                    max={question.maxValue ?? 100}
+                    step={question.step ?? 1}
+                    value={tempAnswers[question.name] !== undefined ? Number(tempAnswers[question.name]) : (question.minValue ?? 0)}
+                    onChange={(e) => {
+                      const maxVal = Number(question.maxValue ?? 100);
+                      const newValue = Math.min(Number(e.target.value), maxVal);
+                      console.log(`Slider ${question.name} changed to:`, newValue, `maxVal: ${maxVal}`);
+                      handleTempAnswerChange(question.name, newValue);
+                    }}
                     className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                    aria-label={renderQuestionText(question.title) || 'Slider question'}
                   />
+                  <div className="flex justify-between mt-1 text-sm text-gray-500">
+                    {Array.from(
+                      { length: Math.floor(((question.maxValue ?? 100) - (question.minValue ?? 0)) / (question.step ?? 1)) + 1 },
+                      (_, i) => (question.minValue ?? 0) + i * (question.step ?? 1)
+                    ).map((value) => (
+                      <span key={value}>{value}</span>
+                    ))}
+                  </div>
                   <div className="text-center mt-2 text-gray-700">
-                    Selected: {tempAnswers[question.name] || question.minValue || 0}
+                    Selected: {tempAnswers[question.name] !== undefined ? Number(tempAnswers[question.name]) : (question.minValue ?? 0)}
                   </div>
                 </div>
               )}
@@ -1186,7 +1341,9 @@ const saveAllAnswersToBackend = async () => {
                   ) : (
                     <p className="text-red-500 text-sm">
                       Unable to display matrix: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                      Please answer the previous question to continue.
+                      {question.rowsFrom || question.columnsFrom
+                        ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                        : " Please check the survey configuration."}
                     </p>
                   )}
                 </div>
@@ -1227,7 +1384,9 @@ const saveAllAnswersToBackend = async () => {
                   ) : (
                     <p className="text-red-500 text-sm">
                       Unable to display matrix textbox: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                      Please answer the previous question to continue.
+                      {question.rowsFrom || question.columnsFrom
+                        ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                        : " Please check the survey configuration."}
                     </p>
                   )}
                 </div>
@@ -1277,14 +1436,16 @@ const saveAllAnswersToBackend = async () => {
                   ) : (
                     <p className="text-red-500 text-sm">
                       Unable to display matrix rating: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                      Please answer the previous question to continue.
+                      {question.rowsFrom || question.columnsFrom
+                        ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                        : " Please check the survey configuration."}
                     </p>
                   )}
                 </div>
               )}
               {question.type === "ranking" && (
                 <div className="mt-4 space-y-3">
-                  {getDynamicChoices(question, tempAnswers).map((option, optionIndex) => (
+                  {getDynamicChoices(question, tempAnswers, survey?.questions || []).map((option, optionIndex) => (
                     <div key={`${question.name}-${option}-${optionIndex}`} className="flex items-center">
                       <input
                         type="number"
@@ -1300,7 +1461,7 @@ const saveAllAnswersToBackend = async () => {
               )}
               {question.type === "constantSum" && (
                 <div className="mt-4 space-y-3">
-                  {getDynamicChoices(question, tempAnswers).map((item, itemIndex) => (
+                  {getDynamicChoices(question, tempAnswers, survey?.questions || []).map((item, itemIndex) => (
                     <div key={`${question.name}-${item}-${itemIndex}`} className="flex items-center">
                       <input
                         type="number"
@@ -1323,7 +1484,7 @@ const saveAllAnswersToBackend = async () => {
                 <div className="mt-4">
                   <p className="text-sm text-gray-600 font-medium">Draggable Items:</p>
                   <ul className="list-disc pl-5 mt-1">
-                    {getDynamicChoices(question, tempAnswers).map((item, itemIndex) => (
+                    {getDynamicChoices(question, tempAnswers, survey?.questions || []).map((item, itemIndex) => (
                       <li key={`${question.name}-${item}-${itemIndex}`} className="text-gray-700">{item}</li>
                     ))}
                   </ul>
@@ -1367,12 +1528,12 @@ const saveAllAnswersToBackend = async () => {
                   ) : null}
                 </div>
               )}
-              {/* <button
+              <button
                 onClick={() => handleQuestionSubmit(question)}
                 className="mt-4 bg-[var(--primary-color)] text-white py-2 px-4 rounded hover:bg-opacity-90"
               >
                 Submit Question
-              </button> */}
+              </button>
             </div>
           );
         })}
@@ -1392,7 +1553,8 @@ const saveAllAnswersToBackend = async () => {
                   {Object.keys(response.answers)
                     .map((key) => {
                       const question = survey.questions.find((q) => key.startsWith(q.name));
-                      return `${key}: ${renderAnswer(question!, response.answers)}`;
+                      if (!question) return `${key}: Not found`;
+                      return `${question.title || key}: ${renderAnswer(question, response.answers)}`;
                     })
                     .join(", ")}
                 </p>

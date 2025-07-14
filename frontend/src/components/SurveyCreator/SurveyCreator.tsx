@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
@@ -6,6 +5,42 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { v4 as uuidv4 } from "uuid";
 import SurveyRenderer from "../SurveyRenderer/SurveyRenderer";
 import { Survey, Question } from "../logicUtils";
+
+interface Question {
+  type: string;
+  name: string;
+  title: string;
+  required: boolean;
+  choices?: string[];
+  goTo?: Record<string, string>;
+  visibleIf?: { question: string; value: string; operator: string };
+  rows?: string[];
+  columns?: string[];
+  columnsFrom?: string;
+  rowsFrom?: string;
+  cellType?: string;
+  carryForwardChoicesFrom?: string;
+  carryForwardUnselectedFrom?: string;
+  carryForwardSelectedFrom?: string; // New property for selected choices
+  rankingOptions?: string[];
+  constantSumItems?: string[];
+  constantSumTotal?: number;
+  draggableItems?: string[];
+  dropTargets?: string[];
+  hasNone?: boolean;
+  hasOther?: boolean;
+  accept?: string;
+  maxSize?: number;
+  minValue?: number;
+  maxValue?: number;
+  step?: number;
+  minLabel?: string;
+  maxLabel?: string;
+  scaleMin?: number;
+  scaleMax?: number;
+  scaleMinLabel?: string;
+  scaleMaxLabel?: string;
+}
 
 interface SurveyCreatorProps {
   surveyId: string;
@@ -35,6 +70,8 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     rowsFrom: "",
     cellType: "radio",
     carryForwardChoicesFrom: "",
+    carryForwardUnselectedFrom: "",
+    carryForwardSelectedFrom: "", // Initialize new property
     rankingOptions: [],
     constantSumItems: [],
     constantSumTotal: 100,
@@ -64,6 +101,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
   const [draggableItemInput, setDraggableItemInput] = useState("");
   const [dropTargetInput, setDropTargetInput] = useState("");
   const [variableDropdown, setVariableDropdown] = useState<string>("");
+  const [variableError, setVariableError] = useState<string>("");
   const [minValueInput, setMinValueInput] = useState("0");
   const [maxValueInput, setMaxValueInput] = useState("100");
   const [stepInput, setStepInput] = useState("1");
@@ -73,6 +111,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
   const [scaleMaxInput, setScaleMaxInput] = useState("5");
   const [scaleMinLabelInput, setScaleMinLabelInput] = useState("");
   const [scaleMaxLabelInput, setScaleMaxLabelInput] = useState("");
+  const [carryForwardMode, setCarryForwardMode] = useState<"all" | "unselected" | "selected">("all");
 
   useEffect(() => {
     setSurvey((prev) => ({
@@ -174,32 +213,143 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
   };
 
   const getVariableOptions = () => {
-    const options: string[] = [];
+    const options: { value: string; label: string }[] = [];
+    const seenOptions = new Set<string>();
+
     survey.questions.forEach((q) => {
       if (q.name && q.type !== "html") {
-        options.push(q.name);
-        if (q.choices && ["radiogroup", "checkbox", "dropdown"].includes(q.type)) {
-          q.choices.forEach((choice) => options.push(`${q.name}:${choice}`));
-          if (q.hasOther) options.push(`${q.name}:Other`);
+        console.log(`Processing question for variables: ${q.name} (${q.type})`);
+
+        const answerValue = q.name;
+        if (!seenOptions.has(answerValue)) {
+          options.push({ value: answerValue, label: `${q.name} (Answer)` });
+          seenOptions.add(answerValue);
+        }
+
+        if (["radiogroup", "checkbox", "dropdown"].includes(q.type)) {
+          let choices = q.choices || [];
+          if (q.carryForwardChoicesFrom) {
+            const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardChoicesFrom);
+            if (refQuestion?.choices) {
+              choices = [...refQuestion.choices];
+              console.log(`Choices for ${q.name} from carryForwardChoicesFrom ${q.carryForwardChoicesFrom}:`, choices);
+            } else {
+              console.warn(`No choices found for carryForwardChoicesFrom: ${q.carryForwardChoicesFrom}`);
+            }
+          } else if (q.carryForwardUnselectedFrom) {
+            const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardUnselectedFrom);
+            if (refQuestion?.choices) {
+              choices = [...refQuestion.choices];
+              console.log(`Choices for ${q.name} from carryForwardUnselectedFrom ${q.carryForwardUnselectedFrom}:`, choices);
+            } else {
+              console.warn(`No choices found for carryForwardUnselectedFrom: ${q.carryForwardUnselectedFrom}`);
+            }
+          } else if (q.carryForwardSelectedFrom) {
+            const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardSelectedFrom);
+            if (refQuestion?.choices) {
+              choices = [...refQuestion.choices];
+              console.log(`Choices for ${q.name} from carryForwardSelectedFrom ${q.carryForwardSelectedFrom}:`, choices);
+            } else {
+              console.warn(`No choices found for carryForwardSelectedFrom: ${q.carryForwardSelectedFrom}`);
+            }
+          } else {
+            console.log(`Static choices for ${q.name}:`, choices);
+          }
+
+          choices.forEach((choice) => {
+            const choiceValue = `${q.name}:${choice}`;
+            if (!seenOptions.has(choiceValue) && choice !== "None of the Above" && choice !== "Other") {
+              const label = q.carryForwardUnselectedFrom
+                ? `${q.name}: ${choice} (Unselected)`
+                : `${q.name}: ${choice} (${q.carryForwardSelectedFrom ? "Selected" : "Choice"})`;
+              console.log(`Adding choice: ${choiceValue} as ${label}`);
+              options.push({ value: choiceValue, label });
+              seenOptions.add(choiceValue);
+            }
+          });
+
+          if (q.hasOther) {
+            const otherValue = `${q.name}:Other`;
+            if (!seenOptions.has(otherValue)) {
+              console.log(`Adding Other for ${q.name}`);
+              options.push({ value: otherValue, label: `${q.name}: Other (Selected)` });
+              seenOptions.add(otherValue);
+            }
+          }
+
+          if (q.hasNone) {
+            const noneValue = `${q.name}:None of the Above`;
+            if (!seenOptions.has(noneValue)) {
+              console.log(`Adding None of the Above for ${q.name}`);
+              options.push({ value: noneValue, label: `${q.name}: None of the Above (Selected)` });
+              seenOptions.add(noneValue);
+            }
+          }
+
+          if (q.carryForwardChoicesFrom || q.carryForwardUnselectedFrom || q.carryForwardSelectedFrom) {
+            const selectedValue = `${q.name}:selected`;
+            if (!seenOptions.has(selectedValue)) {
+              console.log(`Adding selected option for ${q.name}`);
+              options.push({ value: selectedValue, label: `${q.name}: Selected Choices` });
+              seenOptions.add(selectedValue);
+            }
+          }
+
+          if (!q.carryForwardUnselectedFrom) {
+            const unselectedValue = `${q.name}:unselected`;
+            if (!seenOptions.has(unselectedValue)) {
+              console.log(`Adding unselected option for ${q.name}`);
+              options.push({ value: unselectedValue, label: `${q.name}: Unselected Choices` });
+              seenOptions.add(unselectedValue);
+            }
+          }
         }
       }
     });
-    return [...new Set(options)].sort();
+
+    const sortedOptions = options.sort((a, b) => a.label.localeCompare(b.label));
+    console.log("Variable options:", sortedOptions);
+    return sortedOptions;
   };
 
   const insertVariable = () => {
     if (!variableDropdown) {
-      alert("Please select a variable to insert!");
+      setVariableError("Please select a variable to insert!");
       return;
     }
     const [qName, choice] = variableDropdown.split(":");
     if (!survey.questions.some((q) => q.name === qName)) {
-      alert(`Question "${qName}" does not exist!`);
+      setVariableError(`Question "${qName}" does not exist!`);
       return;
     }
     const refQuestion = survey.questions.find((q) => q.name === qName);
-    if (choice && choice !== "Other" && (!refQuestion?.choices || !refQuestion.choices.includes(choice))) {
-      alert(`Choice "${choice}" does not exist for question "${qName}"!`);
+    if (
+      choice &&
+      choice !== "Other" &&
+      choice !== "None of the Above" &&
+      choice !== "unselected" &&
+      choice !== "selected" &&
+      (!refQuestion?.choices || !refQuestion.choices.includes(choice))
+    ) {
+      setVariableError(`Choice "${choice}" does not exist for question "${qName}"!`);
+      return;
+    }
+    if (
+      (choice === "unselected" || choice === "selected") &&
+      !["radiogroup", "checkbox", "dropdown"].includes(refQuestion?.type || "")
+    ) {
+      setVariableError(`"${choice}" option is only valid for radiogroup, checkbox, or dropdown questions!`);
+      return;
+    }
+    if (
+      choice === "selected" &&
+      !refQuestion?.carryForwardChoicesFrom &&
+      !refQuestion?.carryForwardUnselectedFrom &&
+      !refQuestion?.carryForwardSelectedFrom
+    ) {
+      setVariableError(
+        `"Selected" option is only valid for questions with carryForwardChoicesFrom, carryForwardUnselectedFrom, or carryForwardSelectedFrom!`
+      );
       return;
     }
     setQuestion((prev) => ({
@@ -207,187 +357,228 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       title: prev.title + ` {${variableDropdown}}`,
     }));
     setVariableDropdown("");
+    setVariableError("");
   };
 
-const addQuestion = () => {
-  if (!question.title.trim()) {
-    alert("Question title is required!");
-    return;
-  }
-  if (survey.questions.some((q) => q.name === question.name)) {
-    alert(`Question name "${question.name}" already exists! Please use a unique name.`);
-    return;
-  }
-  if ((question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") && (!question.rows?.length && !question.rowsFrom)) {
-    alert("At least one row or rowsFrom is required for matrix questions!");
-    return;
-  }
-  if ((question.type === "matrix" || question.type === "matrixtextbox") && (!question.columns?.length && !question.columnsFrom)) {
-    alert("At least one column or columnsFrom is required for matrix and matrixtextbox questions!");
-    return;
-  }
-  if (question.type === "matrixrating" && question.scaleMin >= question.scaleMax) {
-    alert("Matrix rating scale minimum must be less than maximum!");
-    return;
-  }
-  if (question.type === "slider" && (question.minValue >= question.maxValue || question.step <= 0)) {
-    alert("Slider min value must be less than max value, and step must be positive!");
-    return;
-  }
-  if (question.goTo && Object.keys(question.goTo).length > 0) {
-    for (const [choice, target] of Object.entries(question.goTo)) {
-      if (
-        (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
-        !question.choices?.includes(choice) &&
-        choice !== "None of the Above" &&
-        choice !== "Other"
-      ) {
-        alert(`Go To choice "${choice}" must be a valid choice, "None of the Above", or "Other"!`);
-        return;
-      }
-      // Allow any target (even non-existent ones) by removing the existence check
-      if (!target.trim() || target === question.name) {
-        alert(`Go To target "${target}" is invalid or cannot be the same as the current question!`);
-        return;
-      }
-    }
-  }
-  if (visibleIfInput.question && visibleIfInput.value) {
-    if (!survey.questions.some((q) => q.name === visibleIfInput.question)) {
-      alert(`Visible If reference question "${visibleIfInput.question}" does not exist!`);
+  const addQuestion = () => {
+    if (!question.title.trim()) {
+      alert("Question title is required!");
       return;
     }
-    const refQuestion = survey.questions.find((q) => q.name === visibleIfInput.question);
+    if (survey.questions.some((q) => q.name === question.name)) {
+      alert(`Question name "${question.name}" already exists! Please use a unique name.`);
+      return;
+    }
     if (
-      refQuestion?.choices &&
-      ["equals", "notEquals", "contains"].includes(visibleIfInput.operator) &&
-      !refQuestion.choices.includes(visibleIfInput.value) &&
-      visibleIfInput.value !== "Other"
+      (question.type === "matrix" || question.type === "matrixrating" || question.type === "matrixtextbox") &&
+      (!question.rows?.length && !question.rowsFrom)
     ) {
-      alert(`Visible If value "${visibleIfInput.value}" must be a valid choice for question "${visibleIfInput.question}"!`);
+      alert("At least one row or rowsFrom is required for matrix questions!");
       return;
     }
-  }
+    if (
+      (question.type === "matrix" || question.type === "matrixtextbox") &&
+      (!question.columns?.length && !question.columnsFrom)
+    ) {
+      alert("At least one column or columnsFrom is required for matrix and matrixtextbox questions!");
+      return;
+    }
+    if (question.type === "matrixrating" && question.scaleMin >= question.scaleMax) {
+      alert("Matrix rating scale minimum must be less than maximum!");
+      return;
+    }
+    if (question.type === "slider" && (question.minValue >= question.maxValue || question.step <= 0)) {
+      alert("Slider min value must be less than max value, and step must be positive!");
+      return;
+    }
+    if (question.goTo && Object.keys(question.goTo).length > 0) {
+      for (const [choice, target] of Object.entries(question.goTo)) {
+        if (
+          (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
+          !question.choices?.includes(choice) &&
+          choice !== "None of the Above" &&
+          choice !== "Other"
+        ) {
+          alert(`Go To choice "${choice}" must be a valid choice, "None of the Above", or "Other"!`);
+          return;
+        }
+        if (!target.trim() || target === question.name) {
+          alert(`Go To target "${target}" is invalid or cannot be the same as the current question!`);
+          return;
+        }
+      }
+    }
+    if (visibleIfInput.question && visibleIfInput.value) {
+      if (!survey.questions.some((q) => q.name === visibleIfInput.question)) {
+        alert(`Visible If reference question "${visibleIfInput.question}" does not exist!`);
+        return;
+      }
+      const refQuestion = survey.questions.find((q) => q.name === visibleIfInput.question);
+      if (
+        refQuestion?.choices &&
+        ["equals", "notEquals", "contains"].includes(visibleIfInput.operator) &&
+        !refQuestion.choices.includes(visibleIfInput.value) &&
+        visibleIfInput.value !== "Other"
+      ) {
+        alert(`Visible If value "${visibleIfInput.value}" must be a valid choice for question "${visibleIfInput.question}"!`);
+        return;
+      }
+    }
+    if (
+      [question.carryForwardChoicesFrom, question.carryForwardUnselectedFrom, question.carryForwardSelectedFrom].filter(Boolean).length > 1
+    ) {
+      alert("Only one of Carryforward Choices From, Unselected From, or Selected From can be set!");
+      return;
+    }
+    if (
+      question.carryForwardUnselectedFrom &&
+      !survey.questions.some((q) => q.name === question.carryForwardUnselectedFrom && ["radiogroup", "checkbox", "dropdown"].includes(q.type))
+    ) {
+      alert(`Carryforward Unselected From question "${question.carryForwardUnselectedFrom}" must exist and be of type radiogroup, checkbox, or dropdown!`);
+      return;
+    }
+    if (
+      question.carryForwardSelectedFrom &&
+      !survey.questions.some((q) => q.name === question.carryForwardSelectedFrom && ["radiogroup", "checkbox", "dropdown"].includes(q.type))
+    ) {
+      alert(`Carryforward Selected From question "${question.carryForwardSelectedFrom}" must exist and be of type radiogroup, checkbox, or dropdown!`);
+      return;
+    }
 
-  let updatedChoices = question.choices ? [...question.choices] : [];
-  if (question.hasNone && !updatedChoices.includes("None of the Above")) {
-    updatedChoices.push("None of the Above");
-  }
-  if (question.hasOther && !updatedChoices.includes("Other")) {
-    updatedChoices.push("Other");
-  }
+    let updatedChoices = question.choices ? [...question.choices] : [];
+    if (question.hasNone && !updatedChoices.includes("None of the Above")) {
+      updatedChoices.push("None of the Above");
+    }
+    if (question.hasOther && !updatedChoices.includes("Other")) {
+      updatedChoices.push("Other");
+    }
 
-  const newQuestion: Question = {
-    type: question.type,
-    name: question.name.trim(),
-    title: question.title.trim(),
-    required: question.required,
-    ...(updatedChoices.length && { choices: updatedChoices }),
-    ...(Object.keys(question.goTo).length && { goTo: question.goTo }),
-    ...(visibleIfInput.question && visibleIfInput.value && {
-      visibleIf: {
-        question: visibleIfInput.question.trim(),
-        value: visibleIfInput.value.trim(),
-        operator: visibleIfInput.operator as "equals" | "notEquals" | "contains" | "valueExists",
-      },
-    }),
-    ...(question.rows?.length && !question.rowsFrom && { rows: question.rows }),
-    ...((question.type === "matrix" || question.type === "matrixtextbox") &&
-      question.columns?.length &&
-      !question.columnsFrom && { columns: question.columns }),
-    ...(question.columnsFrom &&
-      survey.questions.some((q) => q.name === question.columnsFrom) && { columnsFrom: question.columnsFrom }),
-    ...(question.rowsFrom &&
-      survey.questions.some((q) => q.name === question.rowsFrom) && { rowsFrom: question.rowsFrom }),
-    ...(question.type === "matrix" || question.type === "matrixtextbox") && {
-      cellType: question.type === "matrixtextbox" ? "text" : question.cellType,
-    },
-    ...(question.carryForwardChoicesFrom &&
-      survey.questions.some((q) => q.name === question.carryForwardChoicesFrom) && {
-        carryForwardChoicesFrom: question.carryForwardChoicesFrom,
+    const newQuestion: Question = {
+      type: question.type,
+      name: question.name.trim(),
+      title: question.title.trim(),
+      required: question.required,
+      ...(updatedChoices.length &&
+        !question.carryForwardChoicesFrom &&
+        !question.carryForwardUnselectedFrom &&
+        !question.carryForwardSelectedFrom && { choices: updatedChoices }),
+      ...(Object.keys(question.goTo).length && { goTo: question.goTo }),
+      ...(visibleIfInput.question && visibleIfInput.value && {
+        visibleIf: {
+          question: visibleIfInput.question.trim(),
+          value: visibleIfInput.value.trim(),
+          operator: visibleIfInput.operator as "equals" | "notEquals" | "contains" | "valueExists",
+        },
       }),
-    ...(question.rankingOptions?.length && { rankingOptions: question.rankingOptions }),
-    ...(question.constantSumItems?.length && { constantSumItems: question.constantSumItems }),
-    ...(question.constantSumTotal && { constantSumTotal: question.constantSumTotal }),
-    ...(question.draggableItems?.length && { draggableItems: question.draggableItems }),
-    ...(question.dropTargets?.length && { dropTargets: question.dropTargets }),
-    ...(question.type === "file" && { accept: question.accept, maxSize: question.maxSize }),
-    ...(question.type === "slider" && {
-      minValue: question.minValue,
-      maxValue: question.maxValue,
-      step: question.step,
-      minLabel: question.minLabel,
-      maxLabel: question.maxLabel,
-    }),
-    ...(question.type === "matrixrating" && {
-      scaleMin: question.scaleMin,
-      scaleMax: question.scaleMax,
-      scaleMinLabel: question.scaleMinLabel,
-      scaleMaxLabel: question.scaleMaxLabel,
-      cellType: "radio",
-    }),
-    hasNone: question.hasNone,
-    hasOther: question.hasOther,
-  };
+      ...(question.rows?.length && !question.rowsFrom && { rows: question.rows }),
+      ...((question.type === "matrix" || question.type === "matrixtextbox") &&
+        question.columns?.length &&
+        !question.columnsFrom && { columns: question.columns }),
+      ...(question.columnsFrom &&
+        survey.questions.some((q) => q.name === question.columnsFrom) && { columnsFrom: question.columnsFrom }),
+      ...(question.rowsFrom &&
+        survey.questions.some((q) => q.name === question.rowsFrom) && { rowsFrom: question.rowsFrom }),
+      ...(question.type === "matrix" || question.type === "matrixtextbox") && {
+        cellType: question.type === "matrixtextbox" ? "text" : question.cellType,
+      },
+      ...(question.carryForwardChoicesFrom &&
+        survey.questions.some((q) => q.name === question.carryForwardChoicesFrom) && {
+          carryForwardChoicesFrom: question.carryForwardChoicesFrom,
+        }),
+      ...(question.carryForwardUnselectedFrom &&
+        survey.questions.some((q) => q.name === question.carryForwardUnselectedFrom) && {
+          carryForwardUnselectedFrom: question.carryForwardUnselectedFrom,
+        }),
+      ...(question.carryForwardSelectedFrom &&
+        survey.questions.some((q) => q.name === question.carryForwardSelectedFrom) && {
+          carryForwardSelectedFrom: question.carryForwardSelectedFrom,
+        }),
+      ...(question.rankingOptions?.length && { rankingOptions: question.rankingOptions }),
+      ...(question.constantSumItems?.length && { constantSumItems: question.constantSumItems }),
+      ...(question.constantSumTotal && { constantSumTotal: question.constantSumTotal }),
+      ...(question.draggableItems?.length && { draggableItems: question.draggableItems }),
+      ...(question.dropTargets?.length && { dropTargets: question.dropTargets }),
+      ...(question.type === "file" && { accept: question.accept, maxSize: question.maxSize }),
+      ...(question.type === "slider" && {
+        minValue: question.minValue,
+        maxValue: question.maxValue,
+        step: question.step,
+        minLabel: question.minLabel,
+        maxLabel: question.maxLabel,
+      }),
+      ...(question.type === "matrixrating" && {
+        scaleMin: question.scaleMin,
+        scaleMax: question.scaleMax,
+        scaleMinLabel: question.scaleMinLabel,
+        scaleMaxLabel: question.scaleMaxLabel,
+        cellType: "radio",
+      }),
+      hasNone: question.hasNone,
+      hasOther: question.hasOther,
+    };
 
-  setSurvey((prev) => {
-    const updatedSurvey = { ...prev, questions: [...prev.questions, newQuestion] };
-    setQuestion({
-      type: "dropdown",
-      name: `q${updatedSurvey.questions.length + 1}`,
-      title: "",
-      required: false,
-      choices: [],
-      goTo: {},
-      visibleIf: { question: "", value: "", operator: "equals" },
-      rows: [],
-      columns: [],
-      columnsFrom: "",
-      rowsFrom: "",
-      cellType: "radio",
-      carryForwardChoicesFrom: "",
-      rankingOptions: [],
-      constantSumItems: [],
-      constantSumTotal: 100,
-      draggableItems: [],
-      dropTargets: [],
-      hasNone: false,
-      hasOther: false,
-      accept: "image/jpeg,image/png,video/mp4",
-      maxSize: 20 * 1024 * 1024,
-      minValue: 0,
-      maxValue: 100,
-      step: 1,
-      minLabel: "",
-      maxLabel: "",
-      scaleMin: 1,
-      scaleMax: 5,
-      scaleMinLabel: "Very Poor",
-      scaleMaxLabel: "Excellent",
+    setSurvey((prev) => {
+      const updatedSurvey = { ...prev, questions: [...prev.questions, newQuestion] };
+      setQuestion({
+        type: "dropdown",
+        name: `q${updatedSurvey.questions.length + 1}`,
+        title: "",
+        required: false,
+        choices: [],
+        goTo: {},
+        visibleIf: { question: "", value: "", operator: "equals" },
+        rows: [],
+        columns: [],
+        columnsFrom: "",
+        rowsFrom: "",
+        cellType: "radio",
+        carryForwardChoicesFrom: "",
+        carryForwardUnselectedFrom: "",
+        carryForwardSelectedFrom: "",
+        rankingOptions: [],
+        constantSumItems: [],
+        constantSumTotal: 100,
+        draggableItems: [],
+        dropTargets: [],
+        hasNone: false,
+        hasOther: false,
+        accept: "image/jpeg,image/png,video/mp4",
+        maxSize: 20 * 1024 * 1024,
+        minValue: 0,
+        maxValue: 100,
+        step: 1,
+        minLabel: "",
+        maxLabel: "",
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: "Very Poor",
+        scaleMaxLabel: "Excellent",
+      });
+      setChoiceInput("");
+      setGoToInput({ choice: "", target: "" });
+      setVisibleIfInput({ question: "", value: "", operator: "equals" });
+      setRowInput("");
+      setColumnInput("");
+      setRankingOptionInput("");
+      setConstantSumItemInput("");
+      setDraggableItemInput("");
+      setDropTargetInput("");
+      setVariableDropdown("");
+      setVariableError("");
+      setCarryForwardMode("all");
+      setMinValueInput("0");
+      setMaxValueInput("100");
+      setStepInput("1");
+      setMinLabelInput("");
+      setMaxLabelInput("");
+      setScaleMinInput("1");
+      setScaleMaxInput("5");
+      setScaleMinLabelInput("Very Poor");
+      setScaleMaxLabelInput("Excellent");
+      rendererRef.current?.reset();
+      return updatedSurvey;
     });
-    setChoiceInput("");
-    setGoToInput({ choice: "", target: "" });
-    setVisibleIfInput({ question: "", value: "", operator: "equals" });
-    setRowInput("");
-    setColumnInput("");
-    setRankingOptionInput("");
-    setConstantSumItemInput("");
-    setDraggableItemInput("");
-    setDropTargetInput("");
-    setVariableDropdown("");
-    setMinValueInput("0");
-    setMaxValueInput("100");
-    setStepInput("1");
-    setMinLabelInput("");
-    setMaxLabelInput("");
-    setScaleMinInput("1");
-    setScaleMaxInput("5");
-    setScaleMinLabelInput("Very Poor");
-    setScaleMaxLabelInput("Excellent");
-    rendererRef.current?.reset();
-    return updatedSurvey;
-  });
-};
+  };
 
   const updateSurvey = async () => {
     if (!surveyId.trim()) {
@@ -437,8 +628,8 @@ const addQuestion = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4  mt-20 center ">
-      <div className=" w-1/2 bg-white shadow-lg rounded-lg px-4 py-6 overflow-y-auto">
+    <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4 mt-20">
+      <div className="w-1/2 bg-white shadow-lg rounded-lg px-4 py-6 overflow-y-auto">
         <h1 className="text-3xl font-bold text-yellow-400 mb-6">Survey Builder</h1>
         <div className="space-y-6">
           <div>
@@ -519,27 +710,35 @@ const addQuestion = () => {
                     value={question.title}
                     onChange={(e) => setQuestion({ ...question, title: e.target.value })}
                     className="w-full sm:w-2/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Enter question title"
+                    placeholder="Enter question title (e.g., How much did you like {q1}?)"
                   />
                   <select
                     value={variableDropdown}
-                    onChange={(e) => setVariableDropdown(e.target.value)}
+                    onChange={(e) => {
+                      setVariableDropdown(e.target.value);
+                      setVariableError("");
+                    }}
                     className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    title="Select a variable to insert into the question title"
                   >
                     <option value="">Select variable</option>
-                    {getVariableOptions().map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
+                    <optgroup label="Variables">
+                      {getVariableOptions().map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                   <button
                     onClick={insertVariable}
-                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
+                    className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors disabled:bg-gray-300"
+                    disabled={!variableDropdown}
                   >
                     Insert
                   </button>
                 </div>
+                {variableError && <p className="text-red-500 text-sm mt-1">{variableError}</p>}
               </div>
               <div>
                 <label className="flex items-center text-sm font-medium text-gray-700">
@@ -636,10 +835,12 @@ const addQuestion = () => {
                   onChange={(e) => setChoiceInput(e.target.value)}
                   className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter choice"
+                  disabled={question.carryForwardChoicesFrom || question.carryForwardUnselectedFrom || question.carryForwardSelectedFrom}
                 />
                 <button
                   onClick={addChoice}
                   className="bg-yellow-300 text-white py-2 px-4 rounded-lg hover:bg-yellow-500 transition-colors"
+                  disabled={question.carryForwardChoicesFrom || question.carryForwardUnselectedFrom || question.carryForwardSelectedFrom}
                 >
                   Add
                 </button>
@@ -652,21 +853,58 @@ const addQuestion = () => {
                 {question.hasOther && <li className="text-gray-700">Other</li>}
               </ul>
               <div className="mt-4">
-                <h2 className="text-xl font-semibold text-gray-800 mb-2">Carryforward Choices From</h2>
-                <select
-                  value={question.carryForwardChoicesFrom}
-                  onChange={(e) => setQuestion({ ...question, carryForwardChoicesFrom: e.target.value })}
-                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">None</option>
-                  {survey.questions
-                    .filter((q) => q.name !== question.name && (q.type === "radiogroup" || q.type === "checkbox" || q.type === "dropdown"))
-                    .map((q) => (
-                      <option key={q.name} value={q.name}>
-                        {q.name}
-                      </option>
-                    ))}
-                </select>
+                <h2 className="text-xl font-semibold text-gray-800 mb-2">Carryforward Choices</h2>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={
+                      carryForwardMode === "all"
+                        ? question.carryForwardChoicesFrom
+                        : carryForwardMode === "unselected"
+                        ? question.carryForwardUnselectedFrom
+                        : question.carryForwardSelectedFrom
+                    }
+                    onChange={(e) => {
+                      setQuestion({
+                        ...question,
+                        carryForwardChoicesFrom: carryForwardMode === "all" ? e.target.value : "",
+                        carryForwardUnselectedFrom: carryForwardMode === "unselected" ? e.target.value : "",
+                        carryForwardSelectedFrom: carryForwardMode === "selected" ? e.target.value : "",
+                        choices: [],
+                      });
+                    }}
+                    className="w-full sm:w-2/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">None</option>
+                    {survey.questions
+                      .filter((q) => q.name !== question.name && (q.type === "radiogroup" || q.type === "checkbox" || q.type === "dropdown"))
+                      .map((q) => (
+                        <option key={q.name} value={q.name}>
+                          {q.name} (
+                          {carryForwardMode === "all" ? "All Choices" : carryForwardMode === "unselected" ? "Unselected Choices" : "Selected Choices"}
+                          )
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    value={carryForwardMode}
+                    onChange={(e) => {
+                      const newMode = e.target.value as "all" | "unselected" | "selected";
+                      setCarryForwardMode(newMode);
+                      setQuestion({
+                        ...question,
+                        carryForwardChoicesFrom: newMode === "all" ? question.carryForwardChoicesFrom : "",
+                        carryForwardUnselectedFrom: newMode === "unselected" ? question.carryForwardChoicesFrom : "",
+                        carryForwardSelectedFrom: newMode === "selected" ? question.carryForwardChoicesFrom : "",
+                        choices: [],
+                      });
+                    }}
+                    className="w-full sm:w-1/3 p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="all">All Choices</option>
+                    <option value="unselected">Unselected Choices</option>
+                    <option value="selected">Selected Choices</option>
+                  </select>
+                </div>
               </div>
             </div>
           )}
@@ -1087,7 +1325,7 @@ const addQuestion = () => {
           </div>
         </div>
       </div>
-      <div className=" bg-white shadow-lg rounded-lg px-4 py-6 ml-5 w-1/2 ">
+      <div className="bg-white shadow-lg rounded-lg px-4 py-6 ml-5 w-1/2">
         <h2 className="text-3xl font-bold text-yellow-400 mb-6">Survey Preview</h2>
         <SurveyRenderer ref={rendererRef} surveyId={surveyId} previewSurvey={survey} />
       </div>

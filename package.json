@@ -1,5 +1,9 @@
 {
   "dependencies": {
-    "multer": "^2.0.1"
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/nodemailer": "^6.4.17",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.1",
+    "nodemailer": "^7.0.5"
   }
 }

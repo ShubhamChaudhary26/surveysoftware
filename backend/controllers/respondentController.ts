@@ -13,6 +13,11 @@ if (!fs.existsSync(baseUploadDir)) {
   console.log(`Created base upload directory: ${baseUploadDir}`);
 }
 
+// Track file counts per fieldname for the current request
+interface FileCounts {
+  [fieldname: string]: number;
+}
+
 // Configure multer for file uploads
 const storage: StorageEngine = multer.diskStorage({
   destination: (req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
@@ -22,7 +27,6 @@ const storage: StorageEngine = multer.diskStorage({
       return cb(new Error('Missing surveyId or respondentId'), '');
     }
 
-    // Save files directly in Uploads/
     try {
       cb(null, baseUploadDir);
     } catch (error) {
@@ -30,21 +34,59 @@ const storage: StorageEngine = multer.diskStorage({
       cb(error as Error, '');
     }
   },
-  filename: (req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
-    const { surveyId, respondentId } = req.body;
-    const questionNumber = req.body[`questionNumber_${file.fieldname}`] || 'unknown';
-    if (!surveyId || !respondentId) {
-      console.error('Missing surveyId or respondentId for filename:', { surveyId, respondentId });
-      return cb(new Error('Missing surveyId or respondentId'), '');
+  filename: async (req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+  const { surveyId, respondentId } = req.body;
+  if (!surveyId || !respondentId) {
+    console.error('Missing surveyId or respondentId for filename:', { surveyId, respondentId });
+    return cb(new Error('Missing surveyId or respondentId'), '');
+  }
+
+  try {
+    // Initialize file counts for this request if not already set
+    if (!req.fileCounts) {
+      req.fileCounts = {} as FileCounts;
+    }
+    if (!req.fileCounts[file.fieldname]) {
+      req.fileCounts[file.fieldname] = 0;
     }
 
-    // Generate custom filename: surveyId-respondentId-questionNumber.ext
+    // Count existing files for this surveyId, respondentId, and fieldname in the database
+    const existingResponses = await ResponseModel.find({ surveyId, respondentId });
+    let fileCount = 0;
+    existingResponses.forEach((response) => {
+      const answer = response.answers.get(file.fieldname); // Use .get() for Map
+      if (answer) {
+        if (Array.isArray(answer)) {
+          fileCount += answer.length;
+        } else if (answer.filename) {
+          fileCount += 1;
+        }
+      }
+    });
+
+    // Increment the file count for this fieldname in the current request
+    fileCount += req.fileCounts[file.fieldname]++;
+
+    // Generate filename: surveyId-respondentId-fieldname-fileCount.ext
     const ext = path.extname(file.originalname);
-    const customFilename = `${surveyId}-${respondentId}-${questionNumber}${ext}`;
+    const customFilename = `${surveyId}-${respondentId}-${file.fieldname}-${fileCount}${ext}`;
     console.log(`Generated filename for ${file.fieldname}: ${customFilename}`);
     cb(null, customFilename);
-  },
+  } catch (error) {
+    console.error('Error generating filename:', error);
+    cb(error as Error, '');
+  }
+},
 });
+
+// Extend Request interface to include fileCounts
+declare global {
+  namespace Express {
+    interface Request {
+      fileCounts?: FileCounts;
+    }
+  }
+}
 
 export const upload = multer({
   storage,
@@ -129,18 +171,27 @@ export const saveResponse = async (req: Request, res: ExpressResponse): Promise<
     if (files && Array.isArray(files)) {
       const questionNames = survey.questions.map((q: any) => q.name);
       console.log('Available questions in survey:', questionNames);
+
+      // Group files by question (fieldname)
+      const filesByQuestion: { [key: string]: Express.Multer.File[] } = {};
       files.forEach((file) => {
-        const fieldName = file.fieldname; // e.g., 'q2'
+        if (!filesByQuestion[file.fieldname]) {
+          filesByQuestion[file.fieldname] = [];
+        }
+        filesByQuestion[file.fieldname].push(file);
+      });
+
+      Object.entries(filesByQuestion).forEach(([fieldName, fieldFiles]) => {
         const question = survey.questions.find((q: any) => q.name === fieldName);
         if (!question) {
           console.warn(`Question not found for field: ${fieldName}`);
           return;
         }
-        const questionNumber = req.body[`questionNumber_${fieldName}`] || 'unknown';
-        answers[fieldName] = {
+        // Store multiple files as an array of objects with filename and URL
+        answers[fieldName] = fieldFiles.map((file) => ({
           filename: file.filename,
-          url: `/Uploads/${file.filename}`, // Updated URL for single folder
-        };
+          url: `/Uploads/${file.filename}`,
+        }));
         console.log(`Added file metadata for ${fieldName}:`, answers[fieldName]);
       });
     } else {

@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useState, forwardRef, useImperativeHandle } from "react";
-import { Survey, Question, resolveVariables, getDynamicChoices, isValidAnswer, shouldShowQuestion } from "../logicUtils";
+import { Survey, Question, resolveVariables, getDynamicChoices, isValidAnswer, isQuestionVisible, getNextQuestion } from "../logicUtils";
 
 interface SurveyRendererProps {
   surveyId: string;
   previewSurvey: Survey | null;
 }
 
-const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererProps, ref) => {
+interface SurveyRendererRef {
+  reset: () => void;
+}
+
+const SurveyRenderer = forwardRef<SurveyRendererRef, SurveyRendererProps>(({ surveyId, previewSurvey }, ref) => {
   const [answers, setAnswers] = useState<{ [key: string]: any }>({});
   const [tempAnswers, setTempAnswers] = useState<{ [key: string]: any }>({});
   const [otherText, setOtherText] = useState<{ [key: string]: string }>({});
@@ -60,7 +64,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       }
     } else if (questionName.includes("-") && (question.type === "matrixrating" || question.type === "matrixtextbox")) {
       setTempAnswers((prev) => {
-        const updatedValue = question.type === "matrixrating" ? (value ? value : null) : value || "";
+        const updatedValue = value || ""; // Always store value, even if empty, for matrixtextbox
         console.log(`Updating ${question.type}:`, { key: questionName, value: updatedValue });
         return { ...prev, [questionName]: updatedValue };
       });
@@ -132,7 +136,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       return;
     }
 
-    let finalAnswer = {};
+    let finalAnswer: any = {};
     if (question.type === "matrix") {
       const rows = getRows(question);
       rows.forEach((row) => {
@@ -155,9 +159,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       rows.forEach((row) => {
         columns.forEach((column) => {
           const key = `${question.name}-${row}-${column}`;
-          if (tempAnswers[key]) {
-            finalAnswer[key] = tempAnswers[key];
-          }
+          finalAnswer[key] = tempAnswers[key] || ""; // Include all cells, even empty
         });
       });
     } else if (otherText[question.name]?.trim() && (question.type === "checkbox" || question.type === "radiogroup" || question.type === "dropdown")) {
@@ -167,6 +169,8 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
         );
       } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[question.name]?.value === "Other") {
         finalAnswer = { value: "Other", otherText: otherText[question.name] };
+      } else {
+        finalAnswer = tempAnswers[question.name];
       }
     } else {
       finalAnswer = tempAnswers[question.name];
@@ -249,7 +253,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       setAnswers(tempAnswers);
       setIsSubmitted(true);
       console.log("Survey submitted, final answers:", tempAnswers);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error saving survey:", err);
       alert(`Failed to submit survey: ${err.message}`);
     }
@@ -265,7 +269,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
 
   const renderQuestionText = (text: string) => {
     try {
-      const resolved = resolveVariables(text, tempAnswers);
+      const resolved = resolveVariables(text, tempAnswers, previewSurvey?.questions || [], otherText);
       console.log(`Rendering question text: ${text} -> ${resolved}`);
       return resolved;
     } catch (error) {
@@ -282,9 +286,10 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
       if (min !== undefined && max !== undefined) {
         columns = Array.from({ length: max - min + 1 }, (_, i) => (min + i).toString());
       }
-    }
-    if (columns.length === 0) {
-      columns = question.columnsFrom ? getDynamicChoices(question, tempAnswers) : question.columns || [];
+    } else {
+      columns = question.columns?.length
+        ? question.columns
+        : getDynamicChoices(question, tempAnswers, previewSurvey?.questions || []);
     }
     if (columns.length === 0 && (question.type === "matrixrating" || question.type === "matrixtextbox")) {
       console.warn(`No columns defined for ${question.name}, using default columns`);
@@ -295,7 +300,9 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
   };
 
   const getRows = (question: Question): string[] => {
-    const rows = question.rowsFrom ? getDynamicChoices({ ...question, type: "matrix", rows: undefined }, tempAnswers) : question.rows || [];
+    const rows = question.rows?.length
+      ? question.rows
+      : getDynamicChoices({ ...question, type: question.type, rows: undefined }, tempAnswers, previewSurvey?.questions || []);
     console.log(`getRows for ${question.name}:`, rows);
     return rows.length > 0 ? rows : ["Row1"];
   };
@@ -380,44 +387,23 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
 
     while (currentIndex < previewSurvey.questions.length) {
       const question = previewSurvey.questions[currentIndex];
-      if (shouldShowQuestion(question, answers, previewSurvey.questions, currentIndex)) {
+      if (isQuestionVisible(question, answers, previewSurvey.questions)) {
         console.log(`Question ${question.name} is visible`);
         visibleQuestions.push(question);
 
-        if (question.goTo && answers[question.name]) {
-          let answerValue: any;
-          if (question.type === "checkbox") {
-            answerValue = answers[question.name]?.map((a: any) => a?.value || a?.otherText).filter(Boolean);
-          } else if (question.type === "radiogroup" || question.type === "dropdown") {
-            answerValue = answers[question.name]?.value === "Other" ? answers[question.name]?.otherText : answers[question.name]?.value;
-          } else {
-            answerValue = answers[question.name];
+        const nextQuestionName = getNextQuestion(question, answers, previewSurvey.questions);
+        if (nextQuestionName) {
+          if (nextQuestionName === "last") {
+            console.log(`Jumping to end for ${question.name}`);
+            break;
           }
-
-          let target: string | undefined;
-          if (Array.isArray(answerValue)) {
-            target = question.goTo[answerValue[0]];
+          const targetIndex = previewSurvey.questions.findIndex((q) => q.name === nextQuestionName);
+          if (targetIndex !== -1) {
+            console.log(`Jumping to ${nextQuestionName} (index ${targetIndex}) for ${question.name}`);
+            currentIndex = targetIndex;
+            continue;
           } else {
-            target = question.goTo[answerValue];
-          }
-
-          console.log(`GoTo for ${question.name}: answerValue=${answerValue}, target=${target}`);
-
-          if (target) {
-            if (target === "last") {
-              console.log(`Jumping to end for ${question.name}`);
-              break;
-            }
-            const targetIndex = previewSurvey.questions.findIndex((q) => q.name === target);
-            if (targetIndex !== -1) {
-              console.log(`Jumping to ${target} (index ${targetIndex}) for ${question.name}`);
-              currentIndex = targetIndex;
-              continue;
-            } else {
-              console.warn(`GoTo target ${target} not found for ${question.name}, continuing to next question`);
-              currentIndex++;
-            }
-          } else {
+            console.warn(`GoTo target ${nextQuestionName} not found for ${question.name}, continuing to next question`);
             currentIndex++;
           }
         } else {
@@ -433,19 +419,34 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
     return visibleQuestions;
   };
 
+  const getQuestionChoices = (question: Question): string[] => {
+    const choices = getDynamicChoices(question, tempAnswers, previewSurvey?.questions || []);
+    console.log(`Choices for ${question.name} (${question.type}):`, choices);
+
+    const finalChoices = [...choices];
+    if (question.hasOther && !finalChoices.includes("Other")) {
+      finalChoices.push("Other");
+    }
+    if (question.hasNone && !finalChoices.includes("None of the Above")) {
+      finalChoices.push("None of the Above");
+    }
+
+    return finalChoices;
+  };
+
   if (!previewSurvey) {
     return <div className="text-center text-gray-600">No survey loaded</div>;
   }
 
   return (
-    <div className="space-y-6 p-6 max-w-3xl mx-auto  flex flex-col rounded-lg  max-h-[600px] overflow-y-auto">
+    <div className="space-y-6 p-6 max-w-3xl mx-auto flex flex-col rounded-lg max-h-[600px] overflow-y-auto">
       <h2 className="text-2xl font-bold text-[var(--primary-color)]">{renderQuestionText(previewSurvey.title)}</h2>
       <p className="text-gray-600">{renderQuestionText(previewSurvey.description)}</p>
       {isSubmitted ? (
         <div className="flex-1">
           <h3 className="text-lg font-semibold text-[var(--primary-color)]">Survey Results</h3>
           {previewSurvey.questions.map((question, index) => (
-            <div key={question.name} className=" p-4 bg-gray-100 rounded-md shadow-sm">
+            <div key={question.name} className="p-4 bg-gray-100 rounded-md shadow-sm">
               <p>
                 <strong>Q{index + 1}: {renderQuestionText(question.title)}</strong> ({question.name}, {question.type})
               </p>
@@ -470,7 +471,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
           {getVisibleQuestions(tempAnswers).map((question, index) => {
             const rows = getRows(question);
             const columns = getColumns(question);
-            console.log(`Rendering question: ${question.name} (Q${index + 1}, ${question.type})`);
+            console.log(`Rendering question: ${question.name} (Q${index + 1}, ${question.type}), rows:`, rows, `columns:`, columns);
             return (
               <div
                 key={question.name}
@@ -492,6 +493,14 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                       {" | "}Go To: {getGoToInfo(question)}
                     </>
                   )}
+                  {(question.rowsFrom || question.columnsFrom) && (
+                    <>
+                      {" | "}
+                      {question.rowsFrom && `Rows from: ${question.rowsFrom}`}
+                      {question.rowsFrom && question.columnsFrom && ", "}
+                      {question.columnsFrom && `Columns from: ${question.columnsFrom}`}
+                    </>
+                  )}
                 </p>
                 {question.type === "dropdown" && (
                   <div className="mt-4 w-full">
@@ -501,10 +510,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                       className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
                     >
                       <option value="">Select an option</option>
-                      {(question.carryForwardChoicesFrom
-                        ? getDynamicChoices(question, tempAnswers)
-                        : question.choices || []
-                      )
+                      {getQuestionChoices(question)
                         .filter(
                           (choice) =>
                             !(question.hasOther && choice === "Other") &&
@@ -531,10 +537,7 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                 )}
                 {(question.type === "radiogroup" || question.type === "checkbox") && (
                   <div className="space-y-2 mt-4">
-                    {(question.carryForwardChoicesFrom
-                      ? getDynamicChoices(question, tempAnswers)
-                      : question.choices || []
-                    )
+                    {getQuestionChoices(question)
                       .filter(
                         (choice) =>
                           !(question.hasOther && choice === "Other") &&
@@ -680,7 +683,9 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                     ) : (
                       <p className="text-red-500 text-sm">
                         Unable to display matrix: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                        {question.columnsFrom ? " Please answer the previous question to continue." : " Please check the survey configuration."}
+                        {question.columnsFrom || question.rowsFrom
+                          ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                          : " Please check the survey configuration."}
                       </p>
                     )}
                   </div>
@@ -728,7 +733,9 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                     ) : (
                       <p className="text-red-500 text-sm">
                         Unable to display matrix rating: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                        {question.columnsFrom ? " Please answer the previous question to continue." : " Please check the survey configuration."}
+                        {question.columnsFrom || question.rowsFrom
+                          ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                          : " Please check the survey configuration."}
                       </p>
                     )}
                   </div>
@@ -769,25 +776,44 @@ const SurveyRenderer = forwardRef(({ surveyId, previewSurvey }: SurveyRendererPr
                     ) : (
                       <p className="text-red-500 text-sm">
                         Unable to display matrix textbox: {rows.length === 0 ? "No rows available" : "No columns available"}.
-                        {question.columnsFrom ? " Please answer the previous question to continue." : " Please check the survey configuration."}
+                        {question.columnsFrom || question.rowsFrom
+                          ? ` Please answer the referenced question (${question.rowsFrom || question.columnsFrom}) to continue.`
+                          : " Please check the survey configuration."}
                       </p>
                     )}
                   </div>
                 )}
                 {question.type === "slider" && (
                   <div className="mt-4">
+                    <div className="flex justify-between mb-2">
+                      <span className="text-gray-600">{question.minLabel || question.minValue}</span>
+                      <span className="text-gray-600">{question.maxLabel || question.maxValue}</span>
+                    </div>
                     <input
                       type="range"
-                      min={question.minValue}
-                      max={question.maxValue}
-                      step={question.step}
-                      value={tempAnswers[question.name] || question.minValue}
-                      onChange={(e) => handleTempAnswerChange(question.name, Number(e.target.value))}
+                      min={question.minValue ?? 0}
+                      max={question.maxValue ?? 100}
+                      step={question.step ?? 1}
+                      value={tempAnswers[question.name] !== undefined ? Number(tempAnswers[question.name]) : (question.minValue ?? 0)}
+                      onChange={(e) => {
+                        const maxVal = Number(question.maxValue ?? 100);
+                        const newValue = Math.min(Number(e.target.value), maxVal);
+                        console.log(`Slider ${question.name} changed to:`, newValue, `maxVal: ${maxVal}`);
+                        handleTempAnswerChange(question.name, newValue);
+                      }}
                       className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                      aria-label={renderQuestionText(question.title) || "Slider question"}
                     />
-                    <div className="flex justify-between text-sm text-gray-600">
-                      <span>{question.minLabel || question.minValue}</span>
-                      <span>{question.maxLabel || question.maxValue}</span>
+                    <div className="flex justify-between mt-1 text-sm text-gray-500">
+                      {Array.from(
+                        { length: Math.floor(((question.maxValue ?? 100) - (question.minValue ?? 0)) / (question.step ?? 1)) + 1 },
+                        (_, i) => (question.minValue ?? 0) + i * (question.step ?? 1)
+                      ).map((value) => (
+                        <span key={value}>{value}</span>
+                      ))}
+                    </div>
+                    <div className="text-center mt-2 text-gray-700">
+                      Selected: {tempAnswers[question.name] !== undefined ? Number(tempAnswers[question.name]) : (question.minValue ?? 0)}
                     </div>
                   </div>
                 )}
