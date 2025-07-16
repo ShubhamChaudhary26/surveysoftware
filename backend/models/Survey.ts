@@ -31,6 +31,11 @@ const SurveySchema: Schema = new Schema({
       dropTargets: [{ type: String }],
     },
   ],
+  status: {
+    type: String,
+    enum: ["draft", "active", "published",'responses',"completed",],
+    default: "draft",
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

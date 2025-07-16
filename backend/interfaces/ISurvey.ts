@@ -17,13 +17,36 @@ export interface Question {
   dropTargets?: string[];
 }
 
+// interfaces/ISurvey.ts
 export interface Survey {
   surveyId: string;
   title: string;
   description: string;
-  questions: Question[];
+  status?: string;
+  questions: {
+    type: string;
+    name: string;
+    title: string;
+    required?: boolean;
+    choices?: string[];
+    goTo?: { [key: string]: string };
+    visibleIf?: {
+      question: string;
+      value: any;
+      operator: string;
+    };
+    rows?: string[];
+    columns?: string[];
+    columnsFrom?: string;
+    choicesPerCell?: string[];
+    rankingOptions?: string[];
+    constantSumItems?: string[];
+    constantSumTotal?: number;
+    draggableItems?: string[];
+    dropTargets?: string[];
+  }[];
+  createdAt?: string;
 }
-
 
 export interface IQuestionResponse {
   question: {

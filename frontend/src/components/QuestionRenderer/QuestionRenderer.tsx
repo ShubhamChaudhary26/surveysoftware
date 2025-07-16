@@ -367,48 +367,48 @@ const SurveyRenderer = forwardRef<SurveyRendererRef, SurveyRendererProps>(
 
     const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
-    useEffect(() => {
-      console.log("previewSurvey:", JSON.stringify(previewSurvey, null, 2));
-      const effectiveSurveyId = propSurveyId || (params.surveyId as string);
-      if (!previewSurvey && effectiveSurveyId) {
-        const storedSurvey = sessionStorage.getItem(`survey_${effectiveSurveyId}`);
-        if (storedSurvey) {
-          try {
-            const parsedSurvey = JSON.parse(storedSurvey) as Survey;
-            setSurvey(parsedSurvey);
-            console.log("Parsed survey:", parsedSurvey);
-          } catch (error) {
-            console.error("Failed to parse survey from sessionStorage:", error);
-            setSurvey(null);
-            alert("Error loading survey. Please try again.");
-          }
-        } else {
-          console.error("Survey not found in sessionStorage for surveyId:", effectiveSurveyId);
-          setSurvey(null);
-          alert("Survey not found. Please ensure it was created correctly.");
-        }
-
-        const fetchResponses = async () => {
-          try {
-            const response = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
-              method: "GET",
-              headers: { "Content-Type": "application/json" },
-            });
-            if (!response.ok) {
-              const errorData = await response.json();
-              throw new Error(errorData.error || "Failed to fetch responses");
-            }
-            const data = await response.json();
-            console.log("Fetched responses:", data);
-            setResponses(data);
-          } catch (error: any) {
-            console.error("Error fetching responses:", error.message);
-          }
-        };
-        fetchResponses();
+useEffect(() => {
+  console.log("previewSurvey:", JSON.stringify(previewSurvey, null, 2));
+  const effectiveSurveyId = propSurveyId || (params.surveyId as string);
+  if (!previewSurvey && effectiveSurveyId) {
+    const storedSurvey = sessionStorage.getItem(`survey_${effectiveSurveyId}`);
+    if (storedSurvey) {
+      try {
+        const parsedSurvey = JSON.parse(storedSurvey) as Survey;
+        setSurvey(parsedSurvey);
+        console.log("Parsed survey:", parsedSurvey);
+      } catch (error) {
+        console.error("Failed to parse survey from sessionStorage:", error);
+        setSurvey(null);
+        alert("Error loading survey. Please try again.");
       }
-    }, [propSurveyId, params.surveyId, previewSurvey]);
+    } else {
+      console.error("Survey not found in sessionStorage for surveyId:", effectiveSurveyId);
+      setSurvey(null);
+      alert("Survey not found. Please ensure it was created correctly.");
+    }
 
+    const fetchResponses = async () => {
+      try {
+        const response = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || "Failed to fetch responses");
+        }
+        const data = await response.json();
+        console.log("Fetched responses:", data);
+        setResponses(data.data || []); // Access nested data
+      } catch (error: any) {
+        console.error("Error fetching responses:", error.message);
+        setResponses([]);
+      }
+    };
+    fetchResponses();
+  }
+}, [propSurveyId, params.surveyId, previewSurvey]);
     useImperativeHandle(ref, () => ({
       reset: () => {
         setTempAnswers({});
@@ -419,99 +419,103 @@ const SurveyRenderer = forwardRef<SurveyRendererRef, SurveyRendererProps>(
       },
     }));
 
-    const saveAllAnswersToBackend = async () => {
-      try {
-        const effectiveSurveyId = propSurveyId || (params.surveyId as string);
-        if (!effectiveSurveyId) throw new Error("Survey ID is missing");
-        if (!survey) throw new Error("No survey loaded");
+  const saveAllAnswersToBackend = async () => {
+  try {
+    const effectiveSurveyId = propSurveyId || (params.surveyId as string);
+    if (!effectiveSurveyId) throw new Error("Survey ID is missing");
+    if (!survey) throw new Error("No survey loaded");
 
-        const answers = { ...tempAnswers };
-        console.log('Prepared answers:', JSON.stringify(answers, null, 2));
+    const answers = { ...tempAnswers };
+    if (Object.keys(answers).length === 0) {
+      throw new Error("No answers provided for submission");
+    }
 
-        Object.keys(otherText).forEach((qName) => {
-          const question = survey.questions.find((q) => q.name === qName);
-          if (!question || !otherText[qName]?.trim()) return;
-          if (question.type === "checkbox" && Array.isArray(tempAnswers[qName])) {
-            answers[qName] = tempAnswers[qName].map((a: any) =>
-              a === "Other" ? { value: "Other", otherText: otherText[qName] } : a
-            );
-          } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[qName] === "Other") {
-            answers[qName] = { value: "Other", otherText: otherText[qName] };
-          }
-        });
+    console.log('Prepared answers:', JSON.stringify(answers, null, 2));
 
-        const formData = new FormData();
-        formData.append("surveyId", effectiveSurveyId);
-        formData.append("respondentId", respondentId);
-
-        const nonFileAnswers: { [key: string]: any } = { ...answers };
-        survey.questions.forEach((question, index) => {
-          const questionNumber = `Q${index + 1}`;
-          if ((question.allowFileUpload || question.type === "file") && answers[question.name] instanceof File) {
-            console.log(`Appending file for ${question.name}: ${answers[question.name].name}`);
-            formData.append(question.name, answers[question.name]);
-            formData.append(`questionNumber_${question.name}`, questionNumber);
-            delete nonFileAnswers[question.name];
-          }
-        });
-
-        formData.append("answers", JSON.stringify(nonFileAnswers));
-        console.log('FormData payload:', {
-          surveyId: effectiveSurveyId,
-          respondentId,
-          answers: nonFileAnswers,
-          files: Object.keys(answers).filter((k) => answers[k] instanceof File),
-        });
-
-        const response = await fetch(`${BACKEND_URL}/api/responses`, {
-          method: "POST",
-          body: formData,
-          signal: AbortSignal.timeout(10000),
-        });
-
-        const responseData = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          console.error('Backend error:', {
-            status: response.status,
-            statusText: response.statusText,
-            error: responseData.error || 'Unknown error',
-          });
-          throw new Error(responseData.error || `HTTP error ${response.status}`);
-        }
-
-        console.log('Backend response:', responseData);
-        setTempAnswers((prev) => {
-          const updated = { ...prev };
-          survey.questions.forEach((q) => {
-            if ((q.allowFileUpload || q.type === "file") && responseData.response?.answers?.[q.name]) {
-              updated[q.name] = responseData.response.answers[q.name];
-            }
-          });
-          return updated;
-        });
-
-        const refreshResponses = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-        });
-        if (refreshResponses.ok) {
-          const data = await refreshResponses.json();
-          setResponses(data);
-          console.log('Refreshed responses:', data);
-        } else {
-          console.error('Failed to refresh responses:', refreshResponses.status);
-        }
-
-        return true;
-      } catch (error: any) {
-        console.error('Submission error:', {
-          message: error.message,
-          stack: error.stack,
-          payload: JSON.stringify({ surveyId: propSurveyId || params.surveyId, respondentId, answers: tempAnswers }, null, 2),
-        });
-        throw new Error(`Failed to submit survey: ${error.message}`);
+    Object.keys(otherText).forEach((qName) => {
+      const question = survey.questions.find((q) => q.name === qName);
+      if (!question || !otherText[qName]?.trim()) return;
+      if (question.type === "checkbox" && Array.isArray(tempAnswers[qName])) {
+        answers[qName] = tempAnswers[qName].map((a: any) =>
+          a === "Other" ? { value: "Other", otherText: otherText[qName] } : a
+        );
+      } else if ((question.type === "radiogroup" || question.type === "dropdown") && tempAnswers[qName] === "Other") {
+        answers[qName] = { value: "Other", otherText: otherText[qName] };
       }
-    };
+    });
+
+    const formData = new FormData();
+    formData.append("surveyId", effectiveSurveyId);
+    formData.append("respondentId", respondentId);
+
+    const nonFileAnswers: { [key: string]: any } = { ...answers };
+    survey.questions.forEach((question, index) => {
+      const questionNumber = `Q${index + 1}`;
+      if ((question.allowFileUpload || question.type === "file") && answers[question.name] instanceof File) {
+        console.log(`Appending file for ${question.name}: ${answers[question.name].name}`);
+        formData.append(question.name, answers[question.name]);
+        formData.append(`questionNumber_${question.name}`, questionNumber);
+        delete nonFileAnswers[question.name];
+      }
+    });
+
+    formData.append("answers", JSON.stringify(nonFileAnswers));
+    console.log('FormData payload:', {
+      surveyId: effectiveSurveyId,
+      respondentId,
+      answers: nonFileAnswers,
+      files: Object.keys(answers).filter((k) => answers[k] instanceof File),
+    });
+
+    const response = await fetch(`${BACKEND_URL}/api/responses`, {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const responseData = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error('Backend error:', {
+        status: response.status,
+        statusText: response.statusText,
+        error: responseData.error || 'Unknown error',
+      });
+      throw new Error(responseData.error || `HTTP error ${response.status}`);
+    }
+
+    console.log('Backend response:', responseData);
+    setTempAnswers((prev) => {
+      const updated = { ...prev };
+      survey.questions.forEach((q) => {
+        if ((q.allowFileUpload || q.type === "file") && responseData.response?.answers?.[q.name]) {
+          updated[q.name] = responseData.response.answers[q.name];
+        }
+      });
+      return updated;
+    });
+
+    const refreshResponses = await fetch(`${BACKEND_URL}/api/responses/${effectiveSurveyId}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (refreshResponses.ok) {
+      const data = await refreshResponses.json();
+      setResponses(data);
+      console.log('Refreshed responses:', data);
+    } else {
+      console.error('Failed to refresh responses:', refreshResponses.status);
+    }
+
+    return true;
+  } catch (error: any) {
+    console.error('Submission error:', {
+      message: error.message,
+      stack: error.stack,
+      payload: JSON.stringify({ surveyId: propSurveyId || params.surveyId, respondentId, answers: tempAnswers }, null, 2),
+    });
+    throw new Error(`Failed to submit survey: ${error.message}`);
+  }
+};
 
     const handleTempAnswerChange = (questionName: string, value: any, isOther: boolean = false, isFile: boolean = false) => {
       const question = survey?.questions.find((q) => q.name === questionName.split("-")[0]);

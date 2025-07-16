@@ -1,4 +1,5 @@
-"use client";
+// SurveyCreator.tsx (updated)
+'use client';
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,7 +22,7 @@ interface Question {
   cellType?: string;
   carryForwardChoicesFrom?: string;
   carryForwardUnselectedFrom?: string;
-  carryForwardSelectedFrom?: string; // New property for selected choices
+  carryForwardSelectedFrom?: string;
   rankingOptions?: string[];
   constantSumItems?: string[];
   constantSumTotal?: number;
@@ -55,6 +56,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     title: searchParams.get("title") || "Untitled Survey",
     description: searchParams.get("description") || "No description provided",
     questions: [],
+    status: "active", // Initialize with active status
   });
   const [question, setQuestion] = useState<Question>({
     type: "dropdown",
@@ -71,7 +73,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     cellType: "radio",
     carryForwardChoicesFrom: "",
     carryForwardUnselectedFrom: "",
-    carryForwardSelectedFrom: "", // Initialize new property
+    carryForwardSelectedFrom: "",
     rankingOptions: [],
     constantSumItems: [],
     constantSumTotal: 100,
@@ -597,10 +599,10 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       const response = await fetch(`http://localhost:5000/api/surveys/${surveyId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(survey),
+        body: JSON.stringify({ ...survey, status: "completed" }), // Set status to completed
       });
       if (response.ok) {
-        alert("Survey updated in database!");
+        alert("Survey updated and marked as completed!");
       } else {
         const data = await response.json();
         alert(`Failed to update survey: ${data.error || response.statusText}`);

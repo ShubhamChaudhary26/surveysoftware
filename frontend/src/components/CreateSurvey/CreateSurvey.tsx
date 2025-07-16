@@ -1,4 +1,5 @@
-"use client";
+// CreateSurvey.tsx (updated)
+'use client';
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,12 +28,13 @@ const CreateSurvey: React.FC = () => {
     const surveyId = uuidv4();
     setIsLoading(true);
     try {
-      console.log("Creating survey:", { surveyId, title, description });
+      console.log("Creating survey:", { surveyId, title, description, status: "active" });
       const response = await axios.post("http://localhost:5000/api/surveys", {
         surveyId,
         title,
         description: description.trim() || undefined,
         questions: [],
+        status: "active", // Set status to active
       });
 
       console.log("Survey created:", response.data);

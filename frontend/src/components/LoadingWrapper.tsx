@@ -22,7 +22,7 @@ export default function LoadingWrapper({ children }: { children: React.ReactNode
             <div className="w-2 h-6 bg-dark animate-bounce [animation-delay:0.4s]" />
             <div className="w-2 h-4 bg-dark animate-bounce [animation-delay:0.5s]" />
           </div>
-          <p className="h5 ">Loading MintSurvey...</p>
+          <p className="h5 ">Loading SurveySoftware...</p>
         </div>
       ) : (
         children

@@ -1,47 +1,43 @@
+import mongoose from 'mongoose';
 
-const mongoose = require('mongoose');
+export interface IUser extends mongoose.Document {
+  email: string;
+  username?: string;
+  role: 'Admin' | 'Manager' | 'Creator' | 'Respondent';
+  termsAgreed?: boolean;
+  newsletterOptIn?: boolean;
+  isSubscribed?: boolean;
+  otp?: string;
+  otpExpires?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
-const UserSchema = new mongoose.Schema({
-  username: {
-    type: String,
-    required: true,
-    unique: true,
-    trim: true,
-    minlength: 3,
-    maxlength: 50,
+const UserSchema = new mongoose.Schema<IUser>(
+  {
+    username: {
+      type: String,
+      trim: true,
+      minlength: 3,
+      maxlength: 50,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please use a valid email address'],
+    },
+    role: {
+      type: String,
+      enum: ['Admin', 'Manager', 'Creator', 'Respondent'],
+      default: 'Respondent',
+    },    
+    otp: String,
+    otpExpires: Date,
   },
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    trim: true,
-    lowercase: true,
-    match: [/^\S+@\S+\.\S+$/, 'Please use a valid email address'],
-  },
-  role: {
-    type: String,
-    enum: ['Admin', 'Manager', 'Creator', 'Respondent'],
-    required: true,
-    default: 'Respondent',
-  },
-  otp: {
-    type: String,
-    required: false,
-  },
-  otpExpires: {
-    type: Date,
-    required: false,
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now,
-  },
-  updatedAt: {
-    type: Date,
-    default: Date.now,
-  },
-},{timeStamp:true});
+  { timestamps: true }
+);
 
-
-
-module.exports = mongoose.model('User', UserSchema);
+export const User = mongoose.model<IUser>('User', UserSchema);

@@ -1,13 +1,15 @@
-"use client";
+'use client';
 
 import React, { useState, useRef, useEffect, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "antd";
+import { motion, AnimatePresence } from "framer-motion";
+import { validate as validateEmailFull } from "email-validator";
+import Link from "next/link";
+import HeroSectionleft from "./HeroSectionleft";
 
 export default function HeroSection() {
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [countryCode, setCountryCode] = useState("+91");
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [otpSent, setOtpSent] = useState(false);
   const [error, setError] = useState("");
@@ -15,27 +17,14 @@ export default function HeroSection() {
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
-  const [serviceTermsAgreed, setServiceTermsAgreed] = useState(false);
   const [newsletterOptIn, setNewsletterOptIn] = useState(false);
+  const [resendAvailable, setResendAvailable] = useState(true);
+  const [resendTimer, setResendTimer] = useState(30);
   const router = useRouter();
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const handleEmailChange = (e: ChangeEvent<HTMLInputElement>) => {
     setEmail(e.target.value);
-    setError("");
-    setSuccess("");
-    setOtpError("");
-  };
-
-  const handlePhoneChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setPhone(e.target.value);
-    setError("");
-    setSuccess("");
-    setOtpError("");
-  };
-
-  const handleCountryCodeChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    setCountryCode(e.target.value);
     setError("");
     setSuccess("");
     setOtpError("");
@@ -72,13 +61,25 @@ export default function HeroSection() {
     }
   };
 
-  const handleGetOtp = async () => {
-    if (!email) {
-      setError("Please enter an email address.");
-      return;
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (otpSent && !resendAvailable) {
+      timer = setInterval(() => {
+        setResendTimer((prev) => {
+          if (prev <= 1) {
+            setResendAvailable(true);
+            return 30;
+          }
+          return prev - 1;
+        });
+      }, 1000);
     }
-    if (!phone) {
-      setError("Please enter a phone number.");
+    return () => clearInterval(timer);
+  }, [otpSent, resendAvailable]);
+
+  const handleGetOtp = async (isResend: boolean = false) => {
+    if (!validateEmailFull(email)) {
+      setError("Please enter a valid email address (e.g., your.name@example.com).");
       return;
     }
     setLoading(true);
@@ -87,30 +88,26 @@ export default function HeroSection() {
     setOtpError("");
 
     try {
-      const response = await fetch("/api/joinus/sendotp/request", {
+      const response = await fetch("http://localhost:5000/api/otp/sendotp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, phone: `${countryCode}${phone}` }),
+        body: JSON.stringify({ email, isResend }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
         setOtpSent(true);
-        setSuccess(data.message || "OTP sent successfully!");
+        setSuccess(data.message || `OTP ${isResend ? "resent" : "sent"} successfully!`);
+        setResendAvailable(false);
+        setResendTimer(30);
+        setOtpDigits(["", "", "", "", "", ""]);
         setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
       } else {
-        setError(data.message || "Failed to send OTP. Please try again.");
+        setError(data.message || `Failed to ${isResend ? "resend" : "send"} OTP. Please try again.`);
       }
-
-      const userResponse = await fetch("/api/user/candidateprofile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, phone: `${countryCode}${phone}` }),
-      });
-      await userResponse.json();
     } catch (apiError) {
-      console.error("Error sending OTP:", apiError);
+      console.error(`Error ${isResend ? "resending" : "sending"} OTP:`, apiError);
       setError("An unexpected network error occurred. Please try again later.");
     } finally {
       setLoading(false);
@@ -124,7 +121,7 @@ export default function HeroSection() {
       return;
     }
 
-    if (!termsAgreed || !serviceTermsAgreed) {
+    if (!termsAgreed) {
       setOtpError("You must agree to the terms and privacy policies.");
       return;
     }
@@ -135,15 +132,13 @@ export default function HeroSection() {
     setOtpError("");
 
     try {
-      const response = await fetch("/api/joinus/verifyotp", {
+      const response = await fetch("http://localhost:5000/api/otp/verifyotp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          phone: `${countryCode}${phone}`,
           otp: fullOtp,
           termsAgreed,
-          serviceTermsAgreed,
           newsletterOptIn,
         }),
       });
@@ -152,7 +147,8 @@ export default function HeroSection() {
 
       if (response.ok) {
         setSuccess(data.message || "Login successful!");
-        router.push("/candidate/candidatedashboard");
+        localStorage.setItem("userEmail", email);
+        router.push("/dashboard");
       } else {
         setOtpError(data.message || "Invalid or expired OTP. Please try again.");
       }
@@ -160,7 +156,7 @@ export default function HeroSection() {
       console.error("Error verifying OTP:", apiError);
       setOtpError("An unexpected error occurred during OTP verification. Please try again later.");
     } finally {
-      setLoading(true)
+      setLoading(false);
     }
   };
 
@@ -168,33 +164,18 @@ export default function HeroSection() {
 
   return (
     <section
-      className="w-full bg-cover bg-center bg-no-repeat py-16 px-4 md:px-16 mt-10 flex flex-col sm:flex-row items-center justify-between gap-10 bg-[var(--background-color)]"
+      className="w-full bg-cover bg-center bg-no-repeat py-16 px-4 md:px-16 mt-10 flex flex-col sm:flex-row items-center justify-between gap-10 bg-gradient-to-br from-blue-50 to-gray-100"
       style={{ backgroundImage: "url('/bg-hero.jpg')" }}
+      aria-labelledby="survey-heading"
     >
-      <div className="md:w-1/2 text-left">
-        <h1 className="h1 text-[var(--secondary-color)]">Survey software<br />built for all</h1>
-        <p className="p1 text-[var(--secondary-color)]">Ask, analyze, act. Turn opinions into data driven decisions</p>
-        <button className="b1 px-6 py-3 border-2 border-[var(--secondary-color)] mb-6">
-          REQUEST A DEMO →
-        </button>
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:justify-start gap-2 text-sm md:text-base">
-          <p className="flex items-center gap-2 p2 text-[var(--secondary-color)] whitespace-nowrap">
-            <span className="icon-default">🗓</span> 7 days free enterprise trial
-          </p>
-          <p className="flex items-center gap-2 p2 text-[var(--secondary-color)] whitespace-nowrap">
-            <span className="icon-default">⏱</span> Set up in minutes
-          </p>
-          <p className="flex items-center gap-2 p2 text-[var(--secondary-color)] whitespace-nowrap">
-            <span className="icon-default">💳</span> No credit card required
-          </p>
-        </div>
-      </div>
-
-      <div className="md:w-1/3 bg-card p-6 rounded-lg shadow-md border border-default">
-        <h3 className="h3 mb-4 text-[var(--secondary-color)]">Create your free online survey now.</h3>
-        <div className="space-y-4">
+      <HeroSectionleft/>
+      <div className="md:w-1/3 bg-white p-8 rounded-xl shadow-lg border border-gray-200 max-w-md mx-auto">
+        <h3 id="survey-heading" className="text-2xl font-bold text-blue-800 mb-6 text-center">
+          Join MintSurvey
+        </h3>
+        <div className="space-y-6">
           <div>
-            <label htmlFor="email" className="p2 block h5 font-medium text-[var(--secondary-color)]">
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
               Email
             </label>
             <input
@@ -203,47 +184,29 @@ export default function HeroSection() {
               value={email}
               onChange={handleEmailChange}
               readOnly={otpSent}
-              className="w-full p-3 bg-[var(--input-bg)] border border-default rounded-md text-[var(--secondary-color)] placeholder-[var(--secondary-text-rgb)] input-yellow"
+              className="w-full p-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors disabled:bg-gray-200 disabled:cursor-not-allowed"
               placeholder="Enter your email"
               disabled={otpSent || loading}
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <select
-              value={countryCode}
-              onChange={handleCountryCodeChange}
-              className="p-3 border border-default bg-[var(--input-bg)] rounded-md appearance-none bg-[url('data:image/svg+xml,%3Csvg_xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27_viewBox%3D%270_0_20_20%27%3E%3Cpath_fill%3D%27%23333%27_d%3D%27M9.293_12.95l.707.707L15_8.707l-1.414-1.414L10_11.586l-3.586-3.586L5_8.707z%27%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_0.7em_top_50%] bg-[length:0.8em_auto] text-[var(--secondary-color)]"
-              disabled={otpSent || loading}
-            >
-              <option value="+91">+91</option>
-              <option value="+1">+1</option>
-            </select>
-            <input
-              type="tel"
-              value={phone}
-              onChange={handlePhoneChange}
-              placeholder="Phone Number *"
-              className="flex-1 p-3 border border-default bg-[var(--input-bg)] rounded-md text-[var(--secondary-color)] placeholder-[var(--secondary-text-rgb)] input-yellow"
-              disabled={otpSent || loading}
+              aria-required="true"
             />
           </div>
 
           {!otpSent ? (
-            <button
-              onClick={handleGetOtp}
-              className="b1 w-full px-6 py-3 border-2 border-[var(--secondary-color)] text-[var(--secondary-color)] hover:bg-[var(--primary-color)] hover:text-[var(--background-color)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={loading || !email || !phone}
+            <motion.button
+              onClick={() => handleGetOtp(false)}
+              className="w-full py-3 px-6 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={loading || !email || !validateEmailFull(email)}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              aria-busy={loading}
             >
               {loading ? "Sending OTP..." : "Get OTP"}
-            </button>
+            </motion.button>
           ) : (
             <>
               <div>
-                <label htmlFor="otp" className="block h5 font-medium text-[var(--secondary-color)]">
-                  OTP
-                </label>
-                <div className="flex justify-center space-x-2 mt-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Enter OTP</label>
+                <div className="flex justify-center space-x-2">
                   {otpDigits.map((digit, index) => (
                     <input
                       key={index}
@@ -253,77 +216,86 @@ export default function HeroSection() {
                       onChange={(e) => handleOtpDigitChange(e, index)}
                       onKeyDown={(e) => handleKeyDown(e, index)}
                       maxLength={1}
-                      ref={(el) => {
-                        otpInputRefs.current[index] = el;
-                      }}
-                      className="w-10 h-10 text-center text-lg font-bold border border-default rounded-md bg-[var(--input-bg)] text-[var(--secondary-color)] placeholder-[var(--secondary-text-rgb)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] input-yellow"
+                      ref={(el) => (otpInputRefs.current[index] = el)}
+                      className="w-12 h-12 text-center text-lg font-semibold border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors disabled:bg-gray-200 disabled:cursor-not-allowed"
                       placeholder="-"
                       disabled={loading}
+                      aria-label={`OTP digit ${index + 1}`}
                     />
                   ))}
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <Checkbox
                   checked={newsletterOptIn}
                   onChange={(e) => setNewsletterOptIn(e.target.checked)}
                   disabled={loading}
-                  className="text-sm text-[var(--secondary-color)]"
+                  className="text-sm text-gray-700"
                 >
-                  I’d like to receive MintSurvey’s weekly newsletter
+                  I’d like to receive SurveySoftware's weekly newsletter
                 </Checkbox>
                 <Checkbox
                   checked={termsAgreed}
                   onChange={(e) => setTermsAgreed(e.target.checked)}
                   disabled={loading}
-                  className="text-sm text-[var(--secondary-color)]"
+                  className="text-sm text-gray-700"
                 >
-                  I agree to MintSurvey’s{" "}
-                  <a href="/terms" className="underline text-[var(--icon-color)] hover:text-[var(--secondary-color)] transition-colors">
+                  I agree to SurveySoftware's{" "}
+                  <Link href="/terms" className="underline text-blue-600 hover:text-blue-800 transition-colors">
                     Terms
-                  </a>{" "}
+                  </Link>{" "}
                   & confirm I’ve read the{" "}
-                  <a href="/privacy" className="underline text-[var(--icon-color)] hover:text-[var(--secondary-color)] transition-colors">
+                  <Link href="/privacy" className="underline text-blue-600 hover:text-blue-800 transition-colors">
                     Privacy Notice
-                  </a>.
-                </Checkbox>
-                <Checkbox
-                  checked={serviceTermsAgreed}
-                  onChange={(e) => setServiceTermsAgreed(e.target.checked)}
-                  disabled={loading}
-                  className="text-sm text-[var(--secondary-color)]"
-                >
-                  I agree to the{" "}
-                  <a href="/terms" className="underline text-[var(--icon-color)] hover:text-[var(--secondary-color)] transition-colors">
-                    Terms of Service
-                  </a>{" "}
-                  and{" "}
-                  <a href="/privacy" className="underline text-[var(--icon-color)] hover:text-[var(--secondary-color)] transition-colors">
-                    Privacy Policy
-                  </a>
+                  </Link>.
                 </Checkbox>
               </div>
 
-              <button
+              <motion.button
                 onClick={handleVerifyOtp}
-                className="b1 w-full px-6 py-3 border-2 border-[var(--secondary-color)] text-[var(--secondary-color)] hover:bg-[var(--primary-color)] hover:text-[var(--background-color)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={loading || !isOtpValid || !termsAgreed || !serviceTermsAgreed}
+                className="w-full py-3 px-6 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={loading || !isOtpValid || !termsAgreed}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                aria-busy={loading}
               >
                 {loading ? "Verifying..." : "Login"}
-              </button>
+              </motion.button>
+
+              <div className="text-center">
+                <motion.button
+                  onClick={() => handleGetOtp(true)}
+                  className={`text-sm text-blue-600 hover:underline font-medium ${
+                    !resendAvailable || loading ? "opacity-50 cursor-not-allowed" : ""
+                  }`}
+                  disabled={!resendAvailable || loading}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  Resend OTP {resendAvailable ? "" : `(${resendTimer}s)`}
+                </motion.button>
+              </div>
             </>
           )}
 
-          {(error || otpError || (success && otpSent)) && (
-            <div className="mt-2 text-center">
-              {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
-              {otpError && <p className="text-red-500 text-sm font-medium">{otpError}</p>}
-              {success && otpSent && !otpError && (
-                <p className="text-green-400 text-sm font-bold">{success}</p>
-              )}
-            </div>
-          )}
+          <AnimatePresence>
+            {(error || otpError || (success && otpSent)) && (
+              <motion.div
+                className="mt-4 text-center"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.3 }}
+              >
+                {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
+                {otpError && <p className="text-red-500 text-sm font-medium">{otpError}</p>}
+                {success && otpSent && !otpError && (
+                  <p className="text-green-500 text-sm font-semibold">{success}</p>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </section>
