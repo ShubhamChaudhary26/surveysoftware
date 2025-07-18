@@ -49,6 +49,7 @@ export interface Question {
 }
 
 export interface Survey {
+  uniqueLinks: any;
   surveyId: string;
   title: string;
   description: string;

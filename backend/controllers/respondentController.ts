@@ -130,37 +130,52 @@ export const upload = multer({
 });
 
 
-
 export const saveResponse = async (req: Request, res: ExpressResponse): Promise<void> => {
   try {
-    console.log("Received saveResponse request:", {
-      surveyId: req.body.surveyId,
-      respondentId: req.body.respondentId,
-      answers: req.body.answers,
-      files: req.files ? (req.files as Express.Multer.File[]).map(f => ({ fieldname: f.fieldname, originalname: f.originalname })) : null,
-    });
-
-    const { surveyId, respondentId, answers: answersRaw } = req.body;
-    if (!surveyId || !respondentId) {
-      console.error("Missing surveyId or respondentId:", { surveyId, respondentId });
+    console.log("🔥 saveResponse called with params:", req.params);
+    console.log("🔥 saveResponse called with body:", req.body);
+    
+    let { surveyId, respondentId, answers: answersRaw } = req.body;
+    
+    // ✅ If surveyId is not in body, get it from params
+    if (!surveyId) {
+      surveyId = req.params.id;
+    }
+    
+    // Original surveyId extract करें अगर unique number है
+    const originalSurveyId = surveyId.includes('_') ? surveyId.split('_')[0] : surveyId;
+    console.log("Original surveyId extracted:", originalSurveyId);
+    
+    if (!originalSurveyId || !respondentId) {
+      console.error("Missing surveyId or respondentId:", { surveyId: originalSurveyId, respondentId });
       res.status(400).json({ error: "Missing surveyId or respondentId" });
       return;
     }
 
-    // Validate survey
-    const survey = await Survey.findOne({ surveyId });
+    // Validate survey with original surveyId
+    const survey = await Survey.findOne({ surveyId: originalSurveyId });
     if (!survey) {
-      console.error("Survey not found for surveyId:", surveyId);
-      res.status(404).json({ error: `Survey not found for surveyId: ${surveyId}` });
+      console.error("Survey not found for surveyId:", originalSurveyId);
+      res.status(404).json({ error: `Survey not found for surveyId: ${originalSurveyId}` });
       return;
     }
 
-    // Parse answers
+    // ✅ Parse answers - Check if already object or string
     let answers: { [key: string]: any } = {};
     if (answersRaw) {
       try {
-        answers = JSON.parse(answersRaw);
-        console.log("Parsed answers:", JSON.stringify(answers, null, 2));
+        // Check if answersRaw is already an object
+        if (typeof answersRaw === 'object' && answersRaw !== null) {
+          answers = answersRaw; // ✅ Already parsed object
+          console.log("Answers already parsed:", JSON.stringify(answers, null, 2));
+        } else if (typeof answersRaw === 'string') {
+          answers = JSON.parse(answersRaw); // Parse string
+          console.log("Parsed answers from string:", JSON.stringify(answers, null, 2));
+        } else {
+          console.error("Invalid answers format - not object or string:", typeof answersRaw);
+          res.status(400).json({ error: "Invalid answers format" });
+          return;
+        }
       } catch (error) {
         console.error("Error parsing answers:", error);
         res.status(400).json({ error: "Invalid answers format" });
@@ -192,11 +207,11 @@ export const saveResponse = async (req: Request, res: ExpressResponse): Promise<
       return;
     }
 
-    // Save response with status: "completed"
+    // Save response with original surveyId
     const response = await ResponseModel.findOneAndUpdate(
-      { surveyId, respondentId },
+      { surveyId: originalSurveyId, respondentId },
       {
-        surveyId,
+        surveyId: originalSurveyId,
         respondentId,
         answers,
         status: "completed",
@@ -205,38 +220,53 @@ export const saveResponse = async (req: Request, res: ExpressResponse): Promise<
       { upsert: true, new: true }
     );
 
-    console.log("Response saved successfully:", response.toObject());
+    console.log("✅ Response saved successfully:", response.toObject());
+    
     // Update survey status to "completed" if it is currently "published"
     if (survey.status === "published") {
       await Survey.findOneAndUpdate(
-        { surveyId },
+        { surveyId: originalSurveyId },
         { status: "completed", updatedAt: new Date() }
       );
-      console.log(`Updated survey ${surveyId} status to 'completed'`);
+      console.log(`Updated survey ${originalSurveyId} status to 'completed'`);
     }
 
-    res.status(201).json({ message: "Response saved successfully", response });
+    res.status(201).json({ 
+      message: "Response saved successfully", 
+      response: response.toObject(),
+      success: true 
+    });
+    
   } catch (err: any) {
-    console.error("Error saving response:", {
+    console.error("❌ Error saving response:", {
       message: err.message,
       stack: err.stack,
       body: req.body,
       files: req.files ? (req.files as Express.Multer.File[]).map(f => ({ fieldname: f.fieldname, originalname: f.originalname })) : null,
     });
-    res.status(500).json({ error: "Failed to save response", details: err.message });
+    res.status(500).json({ 
+      error: "Failed to save response", 
+      details: err.message,
+      success: false 
+    });
   }
 };
 
+
+
 export const getSurveyResponses = async (req: Request, res: ExpressResponse): Promise<void> => {
   try {
-    const { surveyId } = req.params;
-    console.log("Fetching responses for surveyId:", surveyId);
+    let { surveyId } = req.params;
+    
+    // Original surveyId extract करें अगर unique number है
+    const originalSurveyId = surveyId.includes('_') ? surveyId.split('_')[0] : surveyId;
+    console.log("Fetching responses for original surveyId:", originalSurveyId);
 
-    const responses = await ResponseModel.find({ surveyId, status: "completed" }).lean();
-    console.log(`Fetched ${responses.length} responses for survey ${surveyId}:`, responses);
+    const responses = await ResponseModel.find({ surveyId: originalSurveyId, status: "completed" }).lean();
+    console.log(`Fetched ${responses.length} responses for survey ${originalSurveyId}:`, responses);
 
     if (responses.length === 0) {
-      console.warn(`No responses found for surveyId: ${surveyId}`);
+      console.warn(`No responses found for surveyId: ${originalSurveyId}`);
     }
 
     res.status(200).json({ data: responses });

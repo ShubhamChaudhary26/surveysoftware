@@ -148,7 +148,7 @@ export default function HeroSection() {
       if (response.ok) {
         setSuccess(data.message || "Login successful!");
         localStorage.setItem("userEmail", email);
-        router.push("/dashboard");
+        router.push("/createsurvey");
       } else {
         setOtpError(data.message || "Invalid or expired OTP. Please try again.");
       }
@@ -170,8 +170,8 @@ export default function HeroSection() {
     >
       <HeroSectionleft/>
       <div className="md:w-1/3 bg-white p-8 rounded-xl shadow-lg border border-gray-200 max-w-md mx-auto">
-        <h3 id="survey-heading" className="text-2xl font-bold text-blue-800 mb-6 text-center">
-          Join MintSurvey
+        <h3 id="survey-heading" className="text-2xl font-bold text-[var(--secondary-color)] mb-6 text-center">
+          Create your free online survey now.
         </h3>
         <div className="space-y-6">
           <div>
@@ -194,7 +194,7 @@ export default function HeroSection() {
           {!otpSent ? (
             <motion.button
               onClick={() => handleGetOtp(false)}
-              className="w-full py-3 px-6 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="b1 w-full px-6 py-3 border-2 border-[var(--secondary-color)] mb-6"
               disabled={loading || !email || !validateEmailFull(email)}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}

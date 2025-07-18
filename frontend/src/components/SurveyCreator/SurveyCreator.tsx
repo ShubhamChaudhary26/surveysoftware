@@ -620,14 +620,19 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     rendererRef.current?.reset();
   };
 
-  const viewRespondentPreview = () => {
-    if (!survey.questions.length) {
-      alert("At least one question is required to preview!");
-      return;
-    }
-    sessionStorage.setItem(`survey_${surveyId}`, JSON.stringify(survey));
-    window.open(`/respondent-preview/${surveyId}`, "_blank");
-  };
+const viewRespondentPreview = () => {
+  if (!survey.questions.length) {
+    alert("At least one question is required to preview!");
+    return;
+  }
+  
+  const uniqueId = `${surveyId}_${uuidv4()}`;
+  
+  sessionStorage.setItem(`survey_${uniqueId}`, JSON.stringify(survey));
+  window.open(`/respondent-preview/${uniqueId}`, "_blank");
+};
+
+
 
   return (
     <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4 mt-20">

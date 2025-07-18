@@ -17,10 +17,18 @@ import express from 'express';
   const app = express();
 
   // Log environment variables for debugging
-  console.log('MONGO_URI:', process.env.MONGO_URI);
-  console.log('EmailUser:', process.env.EmailUser);
-  console.log('PORT:', process.env.PORT);
-  console.log('NODE_ENV:', process.env.NODE_ENV);
+ // app.js में routes से पहले यह add करें
+app.use((req, res, next) => {
+  console.log(`🔍 ${req.method} ${req.originalUrl}`, {
+    params: req.params,
+    body: req.body,
+    files: req.files ? 'Files present' : 'No files'
+  });
+  next();
+});
+
+
+
 
   // Check for required environment variables
   if (!process.env.MONGO_URI) {
