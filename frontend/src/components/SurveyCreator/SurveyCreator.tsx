@@ -625,14 +625,31 @@ const viewRespondentPreview = () => {
     alert("At least one question is required to preview!");
     return;
   }
-  
-  const uniqueId = `${surveyId}_${uuidv4()}`;
-  
-  sessionStorage.setItem(`survey_${uniqueId}`, JSON.stringify(survey));
-  window.open(`/respondent-preview/${uniqueId}`, "_blank");
+
+  // Define the range
+  const minRespondent = 1;
+  const maxRespondent = 10;
+
+  // Get the current respondent index from sessionStorage or start at minRespondent
+  let currentRespondent = parseInt(sessionStorage.getItem(`currentRespondent_${surveyId}`) || minRespondent.toString(), 10);
+
+  // Ensure currentRespondent is within bounds
+  if (isNaN(currentRespondent) || currentRespondent < minRespondent || currentRespondent > maxRespondent) {
+    currentRespondent = minRespondent;
+  }
+
+  // Store survey data
+  sessionStorage.setItem(`survey_${surveyId}`, JSON.stringify(survey));
+
+  // Open new window for the current respondent
+  window.open(`/respondent-preview/${surveyId}?respondent=${currentRespondent}`, "_blank");
+
+  // Increment respondent index and reset if it exceeds maxRespondent
+  currentRespondent = currentRespondent >= maxRespondent ? minRespondent : currentRespondent + 1;
+
+  // Save the updated respondent index
+  sessionStorage.setItem(`currentRespondent_${surveyId}`, currentRespondent.toString());
 };
-
-
 
   return (
     <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4 mt-20">

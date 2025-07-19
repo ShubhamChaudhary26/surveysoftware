@@ -1,8 +1,10 @@
-import mongoose, { Schema, Document } from 'mongoose';
+
+import mongoose, { Schema, Document, model } from 'mongoose';
 
 interface IResponse extends Document {
   surveyId: string;
   respondentId: string;
+  uniqueidentifier: number;
   answers: Map<string, any>;
   status: "completed";
   submittedAt: Date;
@@ -11,14 +13,17 @@ interface IResponse extends Document {
 const ResponseSchema: Schema = new Schema({
   surveyId: { type: String, required: true },
   respondentId: { type: String, required: true },
+  uniqueidentifier: { type: Number, required: true },
   answers: { type: Map, of: Schema.Types.Mixed, required: true },
   status: {
     type: String,
     enum: ["completed"],
-    default: "completed", // Set default to "completed"
+    default: "completed",
     required: true,
   },
   submittedAt: { type: Date, default: Date.now },
 });
 
-export default mongoose.model<IResponse>('Response', ResponseSchema);
+ResponseSchema.index({ surveyId: 1, uniqueidentifier: 1 }, { unique: true });
+
+export default mongoose.models.Response || model<IResponse>('Response', ResponseSchema);
