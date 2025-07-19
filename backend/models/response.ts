@@ -17,7 +17,7 @@ const ResponseSchema: Schema = new Schema({
   answers: { type: Map, of: Schema.Types.Mixed, required: true },
   status: {
     type: String,
-    enum: ["completed"],
+    enum: ["Not Started","In Progress","completed"],
     default: "completed",
     required: true,
   },
