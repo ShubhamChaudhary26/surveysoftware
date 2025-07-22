@@ -3,7 +3,8 @@ export interface Question {
   name: string;
   title: string;
   required?: boolean;
-  choices?: string[];
+  choices?: Array<{ value: string; imageUrl?: string }>;  // Updated for image support in options
+  imageUrl?: string;  // New field for question-level image
   goTo?: { [key: string]: string };
   visibleIf?: { question: string; value: string | number | boolean; operator: string };
   rows?: string[];
@@ -23,12 +24,13 @@ export interface Survey {
   title: string;
   description: string;
   status?: string;
-  questions: {
+  questions: Array<{
     type: string;
     name: string;
     title: string;
     required?: boolean;
-    choices?: string[];
+    choices?: Array<{ value: string; imageUrl?: string }>;  // Updated for image support
+    imageUrl?: string;  // New field for question-level image
     goTo?: { [key: string]: string };
     visibleIf?: {
       question: string;
@@ -44,9 +46,10 @@ export interface Survey {
     constantSumTotal?: number;
     draggableItems?: string[];
     dropTargets?: string[];
-  }[];
+  }>;
   createdAt?: string;
 }
+
 
 export interface IQuestionResponse {
   question: {
@@ -54,7 +57,8 @@ export interface IQuestionResponse {
     name: string;
     title: string;
     required?: boolean;
-    choices?: string[];
+    choices?: Array<{ value: string; imageUrl?: string }>;  // Updated for image support
+    imageUrl?: string;  // New field for question-level image
     hasOther?: boolean;
     hasNone?: boolean;
     rows?: string[];
@@ -78,6 +82,7 @@ export interface IQuestionResponse {
     otherText?: string;
   };
 }
+
 
 export interface ISurveyResponse extends Document {
   surveyId: string;

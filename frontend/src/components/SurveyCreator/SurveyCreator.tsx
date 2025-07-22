@@ -1,7 +1,7 @@
 // SurveyCreator.tsx (updated)
 'use client';
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, ChangeEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { v4 as uuidv4 } from "uuid";
 import SurveyRenderer from "../SurveyRenderer/SurveyRenderer";
@@ -12,7 +12,8 @@ interface Question {
   name: string;
   title: string;
   required: boolean;
-  choices?: string[];
+  choices?: Array<{ value: string; imageUrl?: string }>;  // Updated for image support in options
+  imageUrl?: string;  // New field for question-level image
   goTo?: Record<string, string>;
   visibleIf?: { question: string; value: string; operator: string };
   rows?: string[];
@@ -114,6 +115,9 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
   const [scaleMinLabelInput, setScaleMinLabelInput] = useState("");
   const [scaleMaxLabelInput, setScaleMaxLabelInput] = useState("");
   const [carryForwardMode, setCarryForwardMode] = useState<"all" | "unselected" | "selected">("all");
+  // New states for image support
+  const [questionImage, setQuestionImage] = useState<File | null>(null);  // For question-level image
+  const [choiceImages, setChoiceImages] = useState<{ [key: number]: File | null }>({});  // For choice-level images (keyed by choice index)
 
   useEffect(() => {
     setSurvey((prev) => ({
@@ -127,7 +131,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     if (!choiceInput.trim()) return;
     setQuestion((prev) => ({
       ...prev,
-      choices: prev.choices ? [...prev.choices, choiceInput.trim()] : [choiceInput.trim()],
+      choices: prev.choices ? [...prev.choices, { value: choiceInput.trim() }] : [{ value: choiceInput.trim() }],
     }));
     setChoiceInput("");
   };
@@ -149,7 +153,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     }
     if (
       (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
-      !question.choices?.includes(goToInput.choice) &&
+      !question.choices?.some(c => c.value === goToInput.choice) &&
       goToInput.choice !== "None of the Above" &&
       goToInput.choice !== "Other"
     ) {
@@ -227,13 +231,12 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           options.push({ value: answerValue, label: `${q.name} (Answer)` });
           seenOptions.add(answerValue);
         }
-
         if (["radiogroup", "checkbox", "dropdown"].includes(q.type)) {
-          let choices = q.choices || [];
+          let choices = q.choices?.map(c => c.value) || [];
           if (q.carryForwardChoicesFrom) {
             const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardChoicesFrom);
             if (refQuestion?.choices) {
-              choices = [...refQuestion.choices];
+              choices = refQuestion.choices.map(c => c.value);
               console.log(`Choices for ${q.name} from carryForwardChoicesFrom ${q.carryForwardChoicesFrom}:`, choices);
             } else {
               console.warn(`No choices found for carryForwardChoicesFrom: ${q.carryForwardChoicesFrom}`);
@@ -241,7 +244,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           } else if (q.carryForwardUnselectedFrom) {
             const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardUnselectedFrom);
             if (refQuestion?.choices) {
-              choices = [...refQuestion.choices];
+              choices = refQuestion.choices.map(c => c.value);
               console.log(`Choices for ${q.name} from carryForwardUnselectedFrom ${q.carryForwardUnselectedFrom}:`, choices);
             } else {
               console.warn(`No choices found for carryForwardUnselectedFrom: ${q.carryForwardUnselectedFrom}`);
@@ -249,7 +252,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
           } else if (q.carryForwardSelectedFrom) {
             const refQuestion = survey.questions.find((rq) => rq.name === q.carryForwardSelectedFrom);
             if (refQuestion?.choices) {
-              choices = [...refQuestion.choices];
+              choices = refQuestion.choices.map(c => c.value);
               console.log(`Choices for ${q.name} from carryForwardSelectedFrom ${q.carryForwardSelectedFrom}:`, choices);
             } else {
               console.warn(`No choices found for carryForwardSelectedFrom: ${q.carryForwardSelectedFrom}`);
@@ -331,7 +334,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       choice !== "None of the Above" &&
       choice !== "unselected" &&
       choice !== "selected" &&
-      (!refQuestion?.choices || !refQuestion.choices.includes(choice))
+      (!refQuestion?.choices || !refQuestion.choices.some(c => c.value === choice))
     ) {
       setVariableError(`Choice "${choice}" does not exist for question "${qName}"!`);
       return;
@@ -397,7 +400,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       for (const [choice, target] of Object.entries(question.goTo)) {
         if (
           (question.type === "radiogroup" || question.type === "checkbox" || question.type === "dropdown") &&
-          !question.choices?.includes(choice) &&
+          !question.choices?.some(c => c.value === choice) &&
           choice !== "None of the Above" &&
           choice !== "Other"
         ) {
@@ -419,7 +422,7 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       if (
         refQuestion?.choices &&
         ["equals", "notEquals", "contains"].includes(visibleIfInput.operator) &&
-        !refQuestion.choices.includes(visibleIfInput.value) &&
+        !refQuestion.choices.some(c => c.value === visibleIfInput.value) &&
         visibleIfInput.value !== "Other"
       ) {
         alert(`Visible If value "${visibleIfInput.value}" must be a valid choice for question "${visibleIfInput.question}"!`);
@@ -448,11 +451,11 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     }
 
     let updatedChoices = question.choices ? [...question.choices] : [];
-    if (question.hasNone && !updatedChoices.includes("None of the Above")) {
-      updatedChoices.push("None of the Above");
+    if (question.hasNone && !updatedChoices.some(c => c.value === "None of the Above")) {
+      updatedChoices.push({ value: "None of the Above" });
     }
-    if (question.hasOther && !updatedChoices.includes("Other")) {
-      updatedChoices.push("Other");
+    if (question.hasOther && !updatedChoices.some(c => c.value === "Other")) {
+      updatedChoices.push({ value: "Other" });
     }
 
     const newQuestion: Question = {
@@ -577,6 +580,8 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       setScaleMaxInput("5");
       setScaleMinLabelInput("Very Poor");
       setScaleMaxLabelInput("Excellent");
+      setQuestionImage(null);  // Reset image states
+      setChoiceImages({});
       rendererRef.current?.reset();
       return updatedSurvey;
     });
@@ -595,14 +600,33 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
       alert("At least one question is required!");
       return;
     }
+    const formData = new FormData();
+    formData.append('title', survey.title);
+    formData.append('description', survey.description);
+    formData.append('questions', JSON.stringify(survey.questions));  // Stringify questions
+    formData.append('status', 'completed');
+
+    // Append question image if exists
+    if (questionImage) {
+      formData.append(`question_${question.name}_image`, questionImage);
+    }
+
+    // Append choice images
+    Object.entries(choiceImages).forEach(([index, file]) => {
+      if (file) {
+        formData.append(`question_${question.name}_choice_${index}_image`, file);
+      }
+    });
+
     try {
       const response = await fetch(`http://localhost:5000/api/surveys/${surveyId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...survey, status: "completed" }), // Set status to completed
+        body: formData,  // No Content-Type header, let browser set it
       });
       if (response.ok) {
-        alert("Survey updated and marked as completed!");
+        const updatedSurvey = await response.json();
+        setSurvey(updatedSurvey.survey);  // Update local state with backend response (includes imageUrls)
+        alert("Survey updated with images!");
       } else {
         const data = await response.json();
         alert(`Failed to update survey: ${data.error || response.statusText}`);
@@ -620,36 +644,36 @@ const SurveyCreator: React.FC<SurveyCreatorProps> = ({ surveyId }) => {
     rendererRef.current?.reset();
   };
 
-const viewRespondentPreview = () => {
-  if (!survey.questions.length) {
-    alert("At least one question is required to preview!");
-    return;
-  }
+  const viewRespondentPreview = () => {
+    if (!survey.questions.length) {
+      alert("At least one question is required to preview!");
+      return;
+    }
 
-  // Define the range
-  const minRespondent = 1;
-  const maxRespondent = 10;
+    // Define the range
+    const minRespondent = 1;
+    const maxRespondent = 10;
 
-  // Get the current respondent index from sessionStorage or start at minRespondent
-  let currentRespondent = parseInt(sessionStorage.getItem(`currentRespondent_${surveyId}`) || minRespondent.toString(), 10);
+    // Get the current respondent index from sessionStorage or start at minRespondent
+    let currentRespondent = parseInt(sessionStorage.getItem(`currentRespondent_${surveyId}`) || minRespondent.toString(), 10);
 
-  // Ensure currentRespondent is within bounds
-  if (isNaN(currentRespondent) || currentRespondent < minRespondent || currentRespondent > maxRespondent) {
-    currentRespondent = minRespondent;
-  }
+    // Ensure currentRespondent is within bounds
+    if (isNaN(currentRespondent) || currentRespondent < minRespondent || currentRespondent > maxRespondent) {
+      currentRespondent = minRespondent;
+    }
 
-  // Store survey data
-  sessionStorage.setItem(`survey_${surveyId}`, JSON.stringify(survey));
+    // Store survey data
+    sessionStorage.setItem(`survey_${surveyId}`, JSON.stringify(survey));
 
-  // Open new window for the current respondent
-  window.open(`/respondent-preview/${surveyId}?respondent=${currentRespondent}`, "_blank");
+    // Open new window for the current respondent
+    window.open(`/respondent-preview/${surveyId}?respondent=${currentRespondent}`, "_blank");
 
-  // Increment respondent index and reset if it exceeds maxRespondent
-  currentRespondent = currentRespondent >= maxRespondent ? minRespondent : currentRespondent + 1;
+    // Increment respondent index and reset if it exceeds maxRespondent
+    currentRespondent = currentRespondent >= maxRespondent ? minRespondent : currentRespondent + 1;
 
-  // Save the updated respondent index
-  sessionStorage.setItem(`currentRespondent_${surveyId}`, currentRespondent.toString());
-};
+    // Save the updated respondent index
+    sessionStorage.setItem(`currentRespondent_${surveyId}`, currentRespondent.toString());
+  };
 
   return (
     <div className="flex flex-col md:flex-row h-screen bg-gray-50 p-6 gap-4 mt-20">
@@ -775,6 +799,16 @@ const viewRespondentPreview = () => {
                   Required
                 </label>
               </div>
+              {/* New section for question image */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Attach Image to Question (optional)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setQuestionImage(e.target.files?.[0] || null)}
+                  className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             </div>
           </div>
           {question.type === "slider" && (
@@ -871,7 +905,21 @@ const viewRespondentPreview = () => {
               </div>
               <ul className="mt-2 space-y-1">
                 {question.choices?.map((choice, index) => (
-                  <li key={index} className="text-gray-700">{choice}</li>
+                  <li key={index} className="text-gray-700">
+                    {choice.value}
+                    {/* New input for choice image */}
+                    <div className="mt-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Image for "{choice.value}" (optional)</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e: ChangeEvent<HTMLInputElement>) => 
+                          setChoiceImages(prev => ({ ...prev, [index]: e.target.files?.[0] || null }))
+                        }
+                        className="w-full max-w-md p-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </li>
                 ))}
                 {question.hasNone && <li className="text-gray-700">None of the Above</li>}
                 {question.hasOther && <li className="text-gray-700">Other</li>}
@@ -1016,8 +1064,8 @@ const viewRespondentPreview = () => {
                   {survey.questions
                     .find((q) => q.name === visibleIfInput.question)
                     ?.choices?.map((choice) => (
-                      <option key={choice} value={choice}>
-                        {choice}
+                      <option key={choice.value} value={choice.value}>
+                        {choice.value}
                       </option>
                     ))}
                   {survey.questions.find((q) => q.name === visibleIfInput.question)?.hasOther && (

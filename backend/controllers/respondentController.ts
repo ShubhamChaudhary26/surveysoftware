@@ -5,7 +5,7 @@ import multer, { StorageEngine } from 'multer';
 import path from 'path';
 import fs from 'fs';
 import ResponseModel from '../models/response';
-import Survey from '../models/survey';
+import Survey from '../models/Survey';
 
 // Create base uploads directory
 const baseUploadDir = path.resolve(__dirname, '..', 'Uploads');

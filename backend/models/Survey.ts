@@ -9,7 +9,8 @@ interface ISurvey extends Document {
     name: string;
     title: string;
     required?: boolean;
-    choices?: string[];
+    choices?: Array<{ value: string; imageUrl?: string }>;  // Updated for image support in options
+    imageUrl?: string;  // New field for question-level image
     goTo?: Map<string, string>;
     visibleIf?: {
       question: string;
@@ -43,7 +44,8 @@ const SurveySchema: Schema = new Schema({
       name: { type: String, required: true },
       title: { type: String, required: true },
       required: { type: Boolean },
-      choices: [{ type: String }],
+      choices: [{ value: String, imageUrl: String }],  // Updated for image support
+      imageUrl: { type: String },  // New field for question image
       goTo: { type: Map, of: String },
       visibleIf: {
         question: String,
@@ -71,6 +73,5 @@ const SurveySchema: Schema = new Schema({
   },
   createdAt: { type: Date, default: Date.now },
 });
-
 
 export default mongoose.models.Survey || model<ISurvey>('Survey', SurveySchema);
