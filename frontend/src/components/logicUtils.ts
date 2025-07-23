@@ -1,4 +1,5 @@
 export interface Question {
+  imageUrl: any;
   type:
     | "radiogroup"
     | "checkbox"
